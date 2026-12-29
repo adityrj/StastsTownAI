@@ -58,7 +58,7 @@ export function validCast(s: Shot) {
   return (
     places.includes(s.location) &&
     (!("guests" in s) || Array.isArray(s.guests)) &&
-    names.length <= 3 &&
+    names.length <= 6 &&
     new Set(names).size === names.length &&
     names.every(
       (n) =>

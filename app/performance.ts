@@ -16,7 +16,9 @@ export const interactions = [
   "Toss",
   "High five",
 ];
-export const props = ["Ball", "Gift", "Book", "Apple"];
+export const props = Array.from({ length: 6 }, (_, i) =>
+  ["Ball", "Gift", "Book", "Apple"].map((p) => (i ? p + "#" + (i + 1) : p)),
+).flat();
 export const needsPartner = (mode: string) =>
   ["Give", "Toss", "High five"].includes(mode);
 export const needsProp = (mode: string) =>

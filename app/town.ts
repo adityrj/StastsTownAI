@@ -531,6 +531,15 @@ export function town(canvas: HTMLCanvasElement) {
     ["Book", book],
     ["Apple", apple],
   ]);
+  function instance(id: string) {
+    if (!objects.has(id)) {
+      const clone = objects.get(id.split("#")[0])!.clone();
+      clone.scale.setScalar(1);
+      s.add(clone);
+      objects.set(id, clone);
+    }
+    return objects.get(id)!;
+  }
   const sphere = new T.DodecahedronGeometry(0.25, 1);
   const shell = new T.Mesh(
     sphere,
@@ -631,6 +640,7 @@ export function town(canvas: HTMLCanvasElement) {
         o.scale.setScalar(1);
       });
       leo.g.visible = mia.g.visible = pup.visible = !q.speaker;
+      const pairsPresent = [...tasks.values()].some((t) => t.target);
       let x = 0,
         f = z,
         y = 1.35,
@@ -658,6 +668,64 @@ export function town(canvas: HTMLCanvasElement) {
         if (pair && q.mirror)
           for (const v of [stage.source, stage.recipient, stage.object])
             v.x *= -1;
+        // Reserve adjacent lanes and translate each pair's choreography together.
+        const positions = new Map<string, number>();
+        const pairs = new Map<
+          string,
+          { left: boolean; pose: ReturnType<typeof choreography> }
+        >();
+        let edge = 0;
+        function stagePair(
+          a: string,
+          b: string,
+          interaction: string,
+          prop: string,
+          u: number,
+        ) {
+          const radius = interaction === "Toss" ? 1.28 : 1;
+          const center = edge + radius;
+          const pose = choreography({ ...q, interaction }, u, z);
+          for (const v of [pose.source, pose.recipient, pose.object])
+            v.x += center;
+          positions.set(a, edge);
+          positions.set(b, center + radius);
+          pairs.set(a, { left: true, pose });
+          pairs.set(b, { left: false, pose });
+          if (needsProp(interaction)) {
+            const obj = instance(prop);
+            obj.visible = true;
+            obj.position.copy(pose.object);
+            obj.rotation.set(
+              0,
+              0.18,
+              interaction === "Toss" ? Math.PI * 2 * u : 0,
+            );
+          }
+          edge += radius * 2 + 1.65;
+        }
+        const custom =
+          names.length > 3 || [...tasks.values()].some((t) => t.target);
+        if (custom) {
+          if (pair) stagePair(names[0], names[1], mode, q.prop, gesture);
+          for (const t of tasks.values())
+            if (t.target)
+              stagePair(t.actor, t.target, t.interaction, t.prop, t.progress);
+          for (const n of q.lanes ?? names)
+            if (!positions.has(n)) {
+              positions.set(n, edge);
+              edge += 1.65;
+            }
+          const shift = (edge - 1.65) / 2;
+          for (const [n, v] of positions) positions.set(n, v - shift);
+          for (const { left, pose } of pairs.values())
+            if (left) {
+              pose.source.x -= shift;
+              pose.recipient.x -= shift;
+            }
+          if (pair && needsProp(mode)) instance(q.prop).position.x -= shift;
+          for (const t of tasks.values())
+            if (t.target && t.prop) instance(t.prop).position.x -= shift;
+        }
         both = names.length > 1;
         const speakerIndex = names.indexOf(line.speaker);
         const laneOf = (n: string) =>
@@ -689,22 +757,33 @@ export function town(canvas: HTMLCanvasElement) {
             lead = i === 0,
             partner = pair && i === 1;
           const lane = q.lanes?.indexOf(name) ?? i;
-          const offset = pair
-            ? (mode === "Toss" ? [-1.28, 1.28, 2.95] : [-1, 1, 2.64])[i] *
-              (q.mirror ? -1 : 1)
-            : names.length === 1
-              ? 0
-              : names.length === 2
-                ? lane
-                  ? 1
-                  : -1
-                : [-1.62, 0, 1.62][lane];
+          const duo = pairs.get(name);
+          const offset = custom
+            ? positions.get(name)
+            : pair
+              ? (mode === "Toss" ? [-1.28, 1.28, 2.95] : [-1, 1, 2.64])[i] *
+                (q.mirror ? -1 : 1)
+              : names.length === 1
+                ? 0
+                : names.length === 2
+                  ? lane
+                    ? 1
+                    : -1
+                  : [-1.62, 0, 1.62][lane];
           const moving = q.start !== q.end;
           model.g.visible = true;
-          model.g.position.set(offset, 0, z - (lead || partner ? 0 : 0.68));
+          model.g.position.set(
+            offset,
+            0,
+            z - (duo || lead || partner ? 0 : 0.68),
+          );
           model.g.rotation.y =
             (q.end < q.start ? Math.PI : 0) -
-            offset * (moving ? 0.04 : pair ? 0.34 : 0.21);
+            (duo
+              ? duo.left
+                ? -0.35
+                : 0.35
+              : offset * (moving ? 0.04 : pair ? 0.34 : 0.21));
           const reaction =
             partner && gesture > 0.48
               ? mode === "Toss" && gesture < 0.68
@@ -761,7 +840,7 @@ export function town(canvas: HTMLCanvasElement) {
             model.head.rotation.x -= 0.21 * startle;
             model.g.rotation.x -= 0.08 * startle;
           }
-          if (task?.prop && needsProp(task.interaction)) {
+          if (!duo && task?.prop && needsProp(task.interaction)) {
             const pose = choreography(
               { ...q, interaction: task.interaction },
               task.progress,
@@ -774,7 +853,7 @@ export function town(canvas: HTMLCanvasElement) {
             point.x = offset + side * 0.5;
             point.y += model.g.position.y;
             model.reach(side > 0 ? 1 : 0, point);
-            const obj = objects.get(task.prop)!;
+            const obj = instance(task.prop);
             obj.visible = true;
             obj.position.copy(point);
             obj.position.y =
@@ -788,7 +867,12 @@ export function town(canvas: HTMLCanvasElement) {
             model.g.rotation.x += 0.28 * stage.bend;
             model.head.rotation.x += 0.27 * stage.bend;
           }
-          if (pair && (lead || partner)) {
+          if (duo) {
+            model.reach(
+              duo.left ? 1 : 0,
+              duo.left ? duo.pose.source : duo.pose.recipient,
+            );
+          } else if (pair && (lead || partner)) {
             if (mode === "Toss")
               model.head.rotation.x -=
                 0.38 *
@@ -813,7 +897,7 @@ export function town(canvas: HTMLCanvasElement) {
         const used = new Map<string, number>();
         for (const [prop, name] of q.carried ?? []) {
           const model = person(name),
-            obj = objects.get(prop)!;
+            obj = instance(prop);
           const side = model.g.position.x > 0 ? 1 : -1;
           const slot = used.get(name) ?? Number(model.reachRig.visible);
           used.set(name, slot + 1);
@@ -832,8 +916,8 @@ export function town(canvas: HTMLCanvasElement) {
           obj.position.y += slot >= 2 ? 0 : 0.19;
           obj.scale.setScalar(slot >= 2 ? 0.72 : 1);
         }
-        if (needsProp(mode)) {
-          const obj = objects.get(q.prop)!;
+        if (!(custom && pair) && needsProp(mode)) {
+          const obj = instance(q.prop);
           obj.visible = true;
           obj.position.copy(stage.object);
           obj.rotation.set(
@@ -844,7 +928,7 @@ export function town(canvas: HTMLCanvasElement) {
               : 0,
           );
         }
-        if (pair && names.length === 3) x = 0.65;
+        if (!custom && pair && names.length === 3) x = 0.65;
         if (names.length === 3) y = 1.52;
         if (mode === "Toss") y = 1.67;
       } else {
@@ -912,7 +996,13 @@ export function town(canvas: HTMLCanvasElement) {
             : crane
               ? 1.3 - 0.32 * ease
               : 1.04 - 0.08 * ease;
+      const crowd = q.guests?.length >= 3 || pairsPresent;
+      sets.get(location)!.scale.x = crowd
+        ? Math.max(1.6, q.guests.length * 0.56)
+        : 1;
+      (s.fog as T.FogExp2).density = crowd ? 0.014 : 0.028;
       const dist = Math.max(
+        crowd ? (q.guests.length * 2.8 + 3.1) * Math.max(1, move * 0.86) : 0,
         ((q.guests?.length === 2
           ? 10.6
           : q.speaker && both
@@ -940,10 +1030,12 @@ export function town(canvas: HTMLCanvasElement) {
             ? Math.abs(z - d) * 0.5 + 2.8
             : 1.8,
       );
-      cam.fov = wide ? 66 : crane ? 55 : 49;
+      cam.fov = crowd ? 72 : wide ? 66 : crane ? 55 : 49;
       cam.updateProjectionMatrix();
       cam.position.set(
-        T.MathUtils.clamp(x + Math.sin(a) * dist, -3.12, 3.12),
+        crowd
+          ? Math.sin(a) * 2
+          : T.MathUtils.clamp(x + Math.sin(a) * dist, -3.12, 3.12),
         y +
           (crane
             ? 5 - 4.25 * ease

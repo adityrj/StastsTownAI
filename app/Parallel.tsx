@@ -1,4 +1,4 @@
-import { available, type Task } from "./ensemble";
+import { paired, available, type Task } from "./ensemble";
 import { props } from "./performance";
 import { actions, type Shot, type Reply } from "./town";
 export default function Parallel({
@@ -17,6 +17,11 @@ export default function Parallel({
       <label>Meanwhile</label>
       {actors.map((actor) => {
         const rest = (line.parallel ?? []).filter((t) => t.actor !== actor);
+        if (rest.some((t) => t.target === actor)) return null;
+        const partners = actors.filter(
+          (n) =>
+            n !== actor && !rest.some((t) => t.actor === n || t.target === n),
+        );
         const task = line.parallel?.find((t) => t.actor === actor);
         const items = props.filter(
           (p) => p !== line.prop && !rest.some((t) => t.prop === p),
@@ -42,7 +47,11 @@ export default function Parallel({
                 {actions.map((a) => (
                   <option
                     key={a}
-                    disabled={task?.interaction === "Pick up" && a !== "Idle"}
+                    disabled={
+                      (paired(task?.interaction) ||
+                        task?.interaction === "Pick up") &&
+                      a !== "Idle"
+                    }
                   >
                     {a}
                   </option>
@@ -54,15 +63,36 @@ export default function Parallel({
                 onChange={(e) =>
                   save({
                     interaction: e.target.value,
-                    prop: e.target.value === "None" ? undefined : items[0],
-                    ...(e.target.value === "Pick up" ? { action: "Idle" } : {}),
+                    target: paired(e.target.value) ? partners[0] : undefined,
+                    prop: ["None", "High five"].includes(e.target.value)
+                      ? undefined
+                      : items[0],
+                    ...(paired(e.target.value) || e.target.value === "Pick up"
+                      ? { action: "Idle" }
+                      : {}),
                   })
                 }
               >
-                {["None", "Hold", "Pick up"].map((m) => (
+                {[
+                  "None",
+                  "Hold",
+                  "Pick up",
+                  ...(partners.length ? ["Give", "Toss", "High five"] : []),
+                ].map((m) => (
                   <option key={m}>{m}</option>
                 ))}
               </select>
+              {task?.target && (
+                <select
+                  aria-label={actor + " partner"}
+                  value={task.target}
+                  onChange={(e) => save({ target: e.target.value })}
+                >
+                  {partners.map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
+              )}
               {task?.prop && (
                 <select
                   aria-label={actor + " prop"}

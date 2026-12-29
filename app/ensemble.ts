@@ -2,6 +2,7 @@ import type { Shot, Reply } from "./town";
 import type { Slot } from "./dialogue";
 export type Task = {
   actor: string;
+  target?: string;
   action: string;
   interaction?: string;
   prop?: string;
@@ -16,24 +17,36 @@ export function available(scene: Shot, line: Shot | Reply) {
 }
 export function validateParallel(scene: Shot, line: Shot | Reply) {
   if (line.parallel === undefined) return;
-  if (!Array.isArray(line.parallel) || line.parallel.length > 2)
-    throw Error("Use at most two parallel actions.");
+  if (!Array.isArray(line.parallel) || line.parallel.length > 5)
+    throw Error("Use at most five parallel actions.");
   const free = new Set(available(scene, line)),
     objects = new Set([line.prop]);
   for (const task of line.parallel) {
     if (
       !free.delete(task.actor) ||
       !["Idle", "Jump", "Wave", "Walk", "Run"].includes(task.action) ||
-      !["Hold", "Pick up", "None"].includes(task.interaction ?? "None")
+      !["Hold", "Pick up", "None", "Give", "Toss", "High five"].includes(
+        task.interaction ?? "None",
+      )
     )
       throw Error("Choose a free guest and a supported parallel action.");
+    if (
+      paired(task.interaction) &&
+      (!free.delete(task.target) || task.action !== "Idle")
+    )
+      throw Error("Each pair needs two free actors and Idle.");
+    if (task.target && !paired(task.interaction))
+      throw Error("Only paired interactions take a target.");
     if (task.interaction === "Pick up" && task.action !== "Idle")
       throw Error("Use Idle for a pickup.");
-    if (task.prop && !["Hold", "Pick up"].includes(task.interaction))
-      throw Error("Use Hold or Pick up with a parallel prop.");
-    if (["Hold", "Pick up"].includes(task.interaction)) {
+    if (
+      task.prop &&
+      !["Hold", "Pick up", "Give", "Toss"].includes(task.interaction)
+    )
+      throw Error("Use Hold, Pick up, Give or Toss with a parallel prop.");
+    if (["Hold", "Pick up", "Give", "Toss"].includes(task.interaction)) {
       if (
-        !["Book", "Apple", "Gift", "Ball"].includes(task.prop) ||
+        !/^(Book|Apple|Gift|Ball)(#[2-6])?$/.test(task.prop) ||
         objects.has(task.prop)
       )
         throw Error("Each simultaneous interaction needs a different object.");
@@ -117,9 +130,21 @@ export function ensemble(scene: Shot, slots: Slot[], frame: number) {
         owners.set(line.prop, pair ? target : line.speaker);
     }
     for (const task of line.parallel ?? []) {
-      if (task.prop && ["Hold", "Pick up"].includes(task.interaction))
-        owners.set(task.prop, task.actor);
-      if (progress < 1) tasks.set(task.actor, { ...task, progress });
+      if (
+        task.prop &&
+        ["Hold", "Pick up", "Give", "Toss"].includes(task.interaction)
+      )
+        owners.set(task.prop, task.target ?? task.actor);
+      if (progress < 1) {
+        for (const [actor, old] of tasks)
+          if (
+            [task.actor, task.target]
+              .filter(Boolean)
+              .some((n) => n === actor || n === old.target)
+          )
+            tasks.delete(actor);
+        tasks.set(task.actor, { ...task, progress });
+      }
     }
   }
   if (frame >= action.end && tasks.size) {
@@ -135,14 +160,26 @@ export function ensemble(scene: Shot, slots: Slot[], frame: number) {
       ? main.prop
       : undefined;
   for (const [name, task] of tasks) {
-    if (task.prop && owners.get(task.prop) !== name) {
+    if (
+      task.target &&
+      frame < action.end &&
+      main.interaction !== "None" &&
+      [task.actor, task.target].some(
+        (n) =>
+          n === main.speaker || (paired(main.interaction) && n === main.target),
+      )
+    ) {
+      tasks.delete(name);
+      continue;
+    }
+    if (task.prop && owners.get(task.prop) !== (task.target ?? name)) {
       tasks.delete(name);
       continue;
     }
     if (
       task.prop === activeProp &&
       activeProp &&
-      owners.get(activeProp) === name
+      owners.get(activeProp) === (task.target ?? name)
     )
       main = { ...main, interaction: "None", prop: undefined };
     if (
@@ -153,7 +190,8 @@ export function ensemble(scene: Shot, slots: Slot[], frame: number) {
       tasks.delete(name);
   }
   const carried = Array.from(owners).filter(
-    ([p, n]) => p !== main.prop && tasks.get(n)?.prop !== p,
+    ([p, n]) =>
+      p !== main.prop && ![...tasks.values()].some((t) => t.prop === p),
   );
   return { shot: { ...main, carried }, tasks, action };
 }

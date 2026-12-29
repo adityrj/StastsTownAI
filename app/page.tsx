@@ -181,7 +181,7 @@ export default function Studio() {
       );
       if (!validCast(next[index]))
         throw Error(
-          "Enter one speaker and up to two other names, each 1–28 characters.",
+          "Enter one speaker and up to five other names, each 1–28 characters.",
         );
       const edited = next[index];
       if (globalVoice)
@@ -235,7 +235,8 @@ export default function Studio() {
           line.parallel?.filter(
             (t) =>
               available(edited, line).includes(t.actor) &&
-              (!t.prop || t.prop !== line.prop),
+              (!t.prop || t.prop !== line.prop) &&
+              (!t.target || available(edited, line).includes(t.target)),
           );
         edited.parallel = clean(edited);
         edited.replies = edited.replies?.map((r) => ({
@@ -453,42 +454,54 @@ export default function Studio() {
     try {
       const list = JSON.parse(
         json!
+          .replace(/[\\/]+[ \t]*(?=\r?$)/gm, "")
           .trim()
           .replace(/^```(?:json)?/i, "")
           .replace(/```$/, ""),
       );
-      if (
-        !Array.isArray(list) ||
-        list.length < 1 ||
-        list.length > 60 ||
-        list.some(
-          (s) =>
-            (s.transition !== undefined &&
-              !transitions.includes(s.transition)) ||
-            (s.release !== undefined && !props.includes(s.release)) ||
-            (s.reset !== undefined && typeof s.reset !== "boolean") ||
-            s.text?.length > 180 ||
-            (s.duration !== undefined &&
-              (!Number.isFinite(s.duration) ||
-                s.duration < 1 ||
-                s.duration > 60)) ||
-            !actions.includes(s.action) ||
-            !cameras.includes(s.camera) ||
-            ("speaker" in s
-              ? !validCast(s)
-              : !["Leo", "Mia", "Both", "Pup"].includes(s.focus) ||
-                (s.location !== undefined && !places.includes(s.location))) ||
-            ![s.name, s.text].every((v) => typeof v === "string") ||
-            !(
-              s.speaker ? [s.start, s.end] : [s.start, s.end, s.dog, s.to]
-            ).every((v) => Number.isFinite(v) && Math.abs(v) <= 25) ||
-            typeof s.zoom !== "number" ||
-            s.zoom < 0.7 ||
-            s.zoom > 1.5,
+      if (!Array.isArray(list) || !list.length || list.length > 60)
+        throw Error("Use a JSON array with 1–60 scenes.");
+      for (const [index, s] of list.entries()) {
+        const fail = (message: string) => {
+          throw Error("Scene " + (index + 1) + " — " + message);
+        };
+        if (
+          !s ||
+          typeof s !== "object" ||
+          ![s.name, s.text].every((v) => typeof v === "string")
         )
-      )
-        throw Error();
-      for (const s of list) {
+          fail("Include name and text as strings.");
+        if (s.text.length > 180) fail("Shorten the caption to 180 characters.");
+        if (
+          s.duration !== undefined &&
+          (!Number.isFinite(s.duration) || s.duration < 1 || s.duration > 60)
+        )
+          fail("Duration must be 1–60 seconds.");
+        if (s.transition !== undefined && !transitions.includes(s.transition))
+          fail("Choose Cut, Fade or Dissolve.");
+        if (s.release !== undefined && !props.includes(s.release))
+          fail("Use a supported object ID for release.");
+        if (s.reset !== undefined && typeof s.reset !== "boolean")
+          fail("Use true or false for reset.");
+        if (!actions.includes(s.action))
+          fail("Choose an action from " + actions.join(", "));
+        if (!cameras.includes(s.camera))
+          fail("Choose a camera from " + cameras.join(", "));
+        if (s.location !== undefined && !places.includes(s.location))
+          fail("Choose a location from " + places.join(", "));
+        if (
+          "speaker" in s
+            ? !validCast(s)
+            : !["Leo", "Mia", "Both", "Pup"].includes(s.focus)
+        )
+          fail("Include a speaker, location and up to five distinct guests.");
+        for (const key of s.speaker
+          ? ["start", "end"]
+          : ["start", "end", "dog", "to"])
+          if (!Number.isFinite(s[key]) || Math.abs(s[key]) > 25)
+            fail(key + " must be a number between −25 and 25.");
+        if (!Number.isFinite(s.zoom) || s.zoom < 0.7 || s.zoom > 1.5)
+          fail("Zoom must be 0.7–1.5.");
         checkPerformance(s);
         validateParallel(s, s);
         for (const r of s.replies ?? []) validateParallel(s, r);
@@ -825,7 +838,7 @@ export default function Studio() {
                     </select>
                   </div>
                 </div>
-                <label>Guests · up to two</label>
+                <label>Guests · up to five</label>
                 <input
                   aria-label="Guests"
                   placeholder="Names separated by commas"

@@ -66,7 +66,7 @@ def story(idea: Idea):
     if idea.model not in models():
         raise HTTPException(400, "Choose an installed model.")
     shot = {"type":"object", "properties":{
-        "name":{"type":"string"}, "text":{"type":"string"},
+        "name":{"type":"string"}, "text":{"type":"string","maxLength":180},
         "action":{"enum":["Walk","Run","Jump","Idle","Wave"]},
         "camera":{"enum":["Wide","Orbit","Tracking","Push in","Crane","Pull back"]},
         "transition":{"enum":["Dissolve","Fade","Cut"]},
@@ -76,7 +76,7 @@ def story(idea: Idea):
         "interaction":{"enum":["None","Hold","Pick up","Give","Toss","High five"]},
         "prop":{"enum":["Ball","Book","Gift","Apple","None"]},
         "speaker":{"type":"string","minLength":1,"maxLength":28},
-        "guests":{"type":"array","items":{"type":"string","minLength":1,"maxLength":28},"maxItems":2},
+        "guests":{"type":"array","items":{"type":"string","minLength":1,"maxLength":28},"maxItems":5},
         "location":{"enum":["Town","Park","Beach","Snow","Forest"]},
         **{k:{"type":"integer","minimum":-12,"maximum":12} for k in ["start","end"]},
         "zoom":{"enum":[0.85,1,1.1]}
@@ -85,10 +85,11 @@ def story(idea: Idea):
     reply["properties"].update(timing={"enum":["Pause","Interrupt","Overlap"]}, delay={"enum":[0.4,0.6,0.9]},interaction=shot["properties"]["interaction"],prop=shot["properties"]["prop"])
     reply["required"] += ["timing","delay","interaction","prop"]
     shot["required"] = list(shot["properties"])
-    parallel = {"type":"array","maxItems":2,"items":{
+    shot["properties"]["prop"]["enum"] += [f"{p}#{i}" for i in range(2,7) for p in ("Ball","Book","Gift","Apple")]
+    parallel = {"type":"array","maxItems":5,"items":{
         "type":"object","required":["actor","action","interaction","prop"],
         "properties":{"actor":{"type":"string"},"action":shot["properties"]["action"],
-                      "interaction":{"enum":["None","Hold","Pick up"]},"prop":shot["properties"]["prop"]}}}
+                      "target":{"type":"string"},"interaction":shot["properties"]["interaction"],"prop":shot["properties"]["prop"]}}}
     for turn in (shot,reply):
         turn["properties"]["parallel"] = parallel
     schema = {"type":"array","items":shot,"minItems":1,"maxItems":16}
@@ -103,11 +104,19 @@ def story(idea: Idea):
     try:
         scenes = json.loads(result["response"])
         for scene in scenes:
+            scene["text"]=scene["text"][:180]
+            scene["speaker"]=scene["speaker"].replace(","," ").strip()[:28] or "Alex"
+            scene["guests"]=[g.replace(","," ").strip()[:28] for g in scene["guests"] if g.replace(","," ").strip()][:5]
+            for reply in scene.get("replies",[]):
+                reply["text"]=reply["text"][:180]
+                reply["speaker"]=reply["speaker"].strip()
+            for key in ("start","end"):
+                scene[key]=min(25,max(-25,scene[key]))
             scene["carry"]=list(dict.fromkeys(scene.get("carry",[])))
             scene["guests"] = list(dict.fromkeys(g for g in scene["guests"] if g != scene["speaker"]))
             for turn in scene.get("replies", []):
                 if turn["speaker"] not in [scene["speaker"], *scene["guests"]]:
-                    if len(scene["guests"])<2 and 0<len(turn["speaker"])<=28 and "," not in turn["speaker"]:
+                    if len(scene["guests"])<5 and 0<len(turn["speaker"])<=28 and "," not in turn["speaker"]:
                         scene["guests"].append(turn["speaker"])
                     else:
                         turn["speaker"]=scene["guests"][0] if scene["guests"] else scene["speaker"]
@@ -144,7 +153,18 @@ def story(idea: Idea):
                     if task["actor"] not in free:
                         continue
                     free.remove(task["actor"])
-                    if task["interaction"] == "None" or task["prop"] in used:
+                    if task["interaction"] in ("Give","Toss","High five") and free:
+                        task["target"]=task.get("target") if task.get("target") in free else free[0]
+                        free.remove(task["target"])
+                        task["action"]="Idle"
+                    else:
+                        task.pop("target",None)
+                        if task["interaction"] in ("Give","Toss","High five"):
+                            continue
+                    if task["interaction"]=="High five":
+                        task.pop("prop",None)
+                    elif task["interaction"] == "None" or task["prop"] in used:
+                        task.pop("target",None)
                         task["interaction"] = "None"
                         task.pop("prop",None)
                     else:

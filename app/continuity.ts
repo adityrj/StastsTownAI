@@ -46,8 +46,11 @@ export function continuity(shots: Shot[]) {
     );
     const track = (turn: Shot | NonNullable<Shot["replies"]>[number]) => {
       for (const task of turn.parallel ?? [])
-        if (task.prop && ["Hold", "Pick up"].includes(task.interaction))
-          owners.set(task.prop, task.actor);
+        if (
+          task.prop &&
+          ["Hold", "Pick up", "Give", "Toss"].includes(task.interaction)
+        )
+          owners.set(task.prop, task.target ?? task.actor);
     };
     track(q);
     const active = ["Give", "Toss", "Pick up", "Hold"].includes(q.interaction)
