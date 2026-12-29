@@ -27,14 +27,17 @@ class Script(BaseModel):
 
 
 @app.post("/narrate")
-def audio(script: Script):
+def audio(script: Script, timed: bool = False):
     minimums = script.minimums or [48]*len(script.lines)
     if len(minimums) != len(script.lines):
         raise HTTPException(422, "One minimum per scene required")
     voices = script.voices if script.voices is not None else [script.voice]*len(script.lines)
     if len(voices) != len(script.lines):
         raise HTTPException(422, "One voice per scene required")
-    wav, counts = narrate(script.lines, voices, minimums)
+    wav, counts, cues = narrate(script.lines, voices, minimums)
+    if timed:
+        meta = json.dumps(cues).encode()
+        return Response(len(meta).to_bytes(4,"little")+meta+wav, media_type="application/octet-stream", headers={"X-Frames":json.dumps(counts)})
     return Response(wav, media_type="audio/wav", headers={"X-Frames":json.dumps(counts)})
 
 
@@ -66,6 +69,7 @@ def story(idea: Idea):
         "name":{"type":"string"}, "text":{"type":"string"},
         "action":{"enum":["Walk","Run","Jump","Idle","Wave"]},
         "camera":{"enum":["Wide","Orbit","Tracking","Push in","Crane","Pull back"]},
+        "transition":{"enum":["Dissolve","Fade","Cut"]},
         "expression":{"enum":["Neutral","Happy","Sad","Surprised","Angry","Worried"]},
         "interaction":{"enum":["None","Hold","Pick up","Give","Toss","High five"]},
         "prop":{"enum":["Ball","Book","Gift","Apple","None"]},

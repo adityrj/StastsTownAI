@@ -29,6 +29,7 @@ import {
   needsPartner,
   needsProp,
 } from "./performance";
+import { continuity, phonemes, transitions } from "./continuity";
 import StoryTools, { api } from "./StoryTools";
 import { fps, minimum, timeline } from "./timing";
 import { castStory, validCast, places, voices, voiceName } from "./cast";
@@ -89,7 +90,7 @@ export default function Studio() {
     warn("");
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch(api + "/narrate", {
+        const response = await fetch(api + "/narrate?timed=true", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: key,
@@ -100,11 +101,15 @@ export default function Studio() {
         const counts = JSON.parse(response.headers.get("X-Frames") || "[]");
         if (counts.length !== shots.length)
           throw Error("Restart the updated API on port 8001");
-        const blob = await response.blob();
+        const data = await response.arrayBuffer();
+        const end = 4 + new DataView(data).getUint32(0, true);
+        const cues = JSON.parse(new TextDecoder().decode(data.slice(4, end)));
+        const blob = new Blob([data.slice(end)], { type: "audio/wav" });
         const mouth = mouthFrames(
           await blob.arrayBuffer(),
           counts.reduce((a: number, b: number) => a + b, 0),
         );
+        phonemes(cues, counts, mouth);
         if (!controller.signal.aborted) saveTrack({ key, blob, counts, mouth });
       } catch (e) {
         if (!controller.signal.aborted) {
@@ -187,19 +192,68 @@ export default function Studio() {
     play(false);
     set(shots.map((s, i) => (i === index ? { ...s, ...p } : s)));
   }
+  const scenes = continuity(shots);
+  const blend = useRef<HTMLCanvasElement | null>(null);
   function draw(t: number) {
     const pos = plan.at(t),
       i = Math.min(shots.length - 1, Math.floor(pos));
     const frame = Math.floor(t * fps + 1e-6),
       mouth = sound ? track?.mouth : null;
     world.current?.draw(
-      shots[i],
+      scenes[i],
       pos - i,
       t,
       mouth?.open[frame] ?? 0,
       mouth?.width[frame] ?? 0,
       plan.counts[i] / fps,
     );
+    if (
+      i &&
+      scenes[i].transition === "Fade" &&
+      (pos - i) * plan.counts[i] < 5
+    ) {
+      const c = canvas.current!.getContext("2d")!;
+      c.save();
+      c.globalAlpha =
+        Math.cos(((pos - i) * plan.counts[i] * Math.PI) / 10) ** 2;
+      c.fillStyle = "black";
+      c.fillRect(0, 0, 540, 960);
+      c.restore();
+    }
+    const next = scenes[i + 1],
+      left = ((1 - (pos - i)) * plan.counts[i]) / fps;
+    if (!next || left > 0.34 || next.transition === "Cut" || !world.current)
+      return;
+    const base = canvas.current!,
+      ctx = base.getContext("2d")!;
+    const mix = 1 - left / 0.34;
+    if (next.transition === "Fade") {
+      ctx.save();
+      ctx.fillStyle = "black";
+      ctx.globalAlpha = Math.sin((Math.PI * mix) / 2) ** 2;
+      ctx.fillRect(0, 0, 540, 960);
+      ctx.restore();
+    } else {
+      const scratch = (blend.current ??= document.createElement("canvas"));
+      if (scratch.width !== 540) {
+        scratch.width = 540;
+        scratch.height = 960;
+      }
+      scratch.getContext("2d")!.drawImage(base, 0, 0);
+      world.current.draw(
+        next,
+        0,
+        t + left,
+        0,
+        0,
+        plan.counts[i + 1] / fps,
+        false,
+      );
+      ctx.save();
+      ctx.globalAlpha = 1 - mix * mix * (3 - 2 * mix);
+      ctx.drawImage(scratch, 0, 0);
+      ctx.restore();
+    }
   }
   useEffect(() => {
     try {
@@ -324,6 +378,10 @@ export default function Studio() {
         list.length > 60 ||
         list.some(
           (s) =>
+            (s.transition !== undefined &&
+              !transitions.includes(s.transition)) ||
+            (s.release !== undefined && !props.includes(s.release)) ||
+            (s.reset !== undefined && typeof s.reset !== "boolean") ||
             s.text?.length > 180 ||
             (s.duration !== undefined &&
               (!Number.isFinite(s.duration) ||
@@ -427,6 +485,8 @@ export default function Studio() {
                 next.splice(index + 1, 0, {
                   ...q,
                   name: "New scene",
+                  reset: false,
+                  release: undefined,
                   interaction: undefined,
                   prop: undefined,
                   target: undefined,
@@ -788,6 +848,45 @@ export default function Studio() {
               <option key={a}>{a}</option>
             ))}
           </select>
+          {index > 0 && (
+            <>
+              <label>Transition in</label>
+              <select
+                aria-label="Transition"
+                value={q.transition ?? "Dissolve"}
+                onChange={(e) => change({ transition: e.target.value })}
+              >
+                {transitions.map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+              {q.speaker && (
+                <>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!q.reset}
+                      onChange={(e) => change({ reset: e.target.checked })}
+                    />
+                    Reset continuity
+                  </label>
+                  <label>Release object</label>
+                  <select
+                    aria-label="Release object"
+                    value={q.release ?? ""}
+                    onChange={(e) =>
+                      change({ release: e.target.value || undefined })
+                    }
+                  >
+                    <option value="">Keep objects</option>
+                    {props.map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </>
+              )}
+            </>
+          )}
           <label>
             <Video />
             Camera movement

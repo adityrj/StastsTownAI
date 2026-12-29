@@ -50,11 +50,17 @@ Open **Story JSON → Load example → Apply story** to try Lucky Catch. Applyin
 
 Choose a scene and scroll through Scene settings. The same fields work in imported JSON. The renderer reads explicit instructions, so mentioning a prop in dialogue alone does not add it.
 
-- Set expression to Neutral, Happy, Sad, Worried, Surprised or Angry. Named speakers use the energy and high-frequency content of their Kokoro audio to animate mouth opening and width. Pauses and silent exports have no speech motion. This is an audio approximation without phoneme alignment.
+- Set expression to Neutral, Happy, Sad, Worried, Surprised or Angry. The first narration creates a separate timing-enabled ONNX copy under models/ (about 326 MB). Kokoro token durations drive six mouth shapes at 24 fps, modulated by audio energy. These are predicted phoneme times, not a forced alignment of recorded speech. Silent exports skip speech motion.
 - Choose Hold or Pick up for a single character. Give, Toss and High five require a guest. The target field picks the partner by name and defaults to the first guest. The other guest can watch.
-- The prop field accepts Ball, Apple, Book or Gift. Use it with Hold, Pick up, Give or Toss. Each scene is independent. Use Hold in the following scene if a character should keep the object visible.
+- The prop field accepts Ball, Apple, Book or Gift. Use it with Hold, Pick up, Give or Toss. Ownership persists between scenes, even offscreen. Give and Toss transfer ownership to the partner. Each character carries one object and each prop type has one instance. Acquiring another replaces the previous item. Use release to remove a prop by name.
 - Pick up and partner interactions set action to Idle and end to start in the editor. Use those same values in imported JSON. Choosing another action clears a conflicting interaction. Hold works during movement.
 - Earlier scripts without these fields still work. The sample prompt and the Ollama schema include the new controls.
+
+## Continuity and transitions
+
+Named speakers resume at their last position in the same location. The new movement is end minus start, bounded to the path from -25 to 25. Guests travel with the group. Two-person shots preserve left and right order where possible. Blocking adapts when the cast changes. Set reset to true to forget positions and ownership before a scene.
+
+Choose the incoming transition in Scene settings. Dissolve blends through the previous scene’s last 340 ms. Fade dips to black and Cut switches immediately. These preserve the speech schedule and total duration.
 
 ## Timing and animation
 
@@ -73,6 +79,7 @@ Run npm run build and npx tsc --noEmit. With both servers running and Chrome ins
 
     node editing.mjs
     node cast.mjs
+    node continuity.mjs
     node performance.mjs
     node interactions.mjs
     node test.mjs

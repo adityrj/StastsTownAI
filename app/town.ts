@@ -3,6 +3,12 @@ import { choreography, needsPartner, needsProp } from "./performance";
 import sample from "./legacy.json";
 export type Shot = Omit<(typeof sample)[number], "dog" | "to" | "focus"> & {
   duration?: number;
+  transition?: string;
+  reset?: boolean;
+  release?: string;
+  mirror?: boolean;
+  lanes?: string[];
+  carried?: [string, string][];
   expression?: string;
   interaction?: string;
   prop?: string;
@@ -348,6 +354,12 @@ export function town(canvas: HTMLCanvasElement) {
       g,
       head,
       reachRig,
+      freeHand() {
+        const arm = arms.find((a) => a.visible);
+        arm.rotation.x = -1.04;
+        arm.rotation.z = 0;
+        return arm.localToWorld(new T.Vector3(0, -0.68, 0));
+      },
       reach(i: number, point: T.Vector3) {
         arms[i].visible = false;
         reachRig.visible = true;
@@ -560,7 +572,15 @@ export function town(canvas: HTMLCanvasElement) {
       sun.shadow.dispose();
       r.dispose();
     },
-    draw(q: Shot, u: number, t: number, jaw = 0, spread = 0, seconds = 2) {
+    draw(
+      q: Shot,
+      u: number,
+      t: number,
+      jaw = 0,
+      spread = 0,
+      seconds = 2,
+      captions = true,
+    ) {
       const ease = u * u * (3 - 2 * u),
         motion = 0.7 * u + 0.3 * ease;
       const z = T.MathUtils.lerp(q.start, q.end, motion),
@@ -600,20 +620,25 @@ export function town(canvas: HTMLCanvasElement) {
             1,
           ),
           stage = choreography(q, gesture, z);
+        if (pair && q.mirror)
+          for (const v of [stage.source, stage.recipient, stage.object])
+            v.x *= -1;
         both = names.length > 1;
         names.forEach((name, i) => {
           const model = person(name),
             lead = i === 0,
             partner = pair && i === 1;
+          const lane = q.lanes?.indexOf(name) ?? i;
           const offset = pair
-            ? (mode === "Toss" ? [-1.28, 1.28, 2.95] : [-1, 1, 2.64])[i]
+            ? (mode === "Toss" ? [-1.28, 1.28, 2.95] : [-1, 1, 2.64])[i] *
+              (q.mirror ? -1 : 1)
             : names.length === 1
               ? 0
               : names.length === 2
-                ? i
+                ? lane
                   ? 1
                   : -1
-                : [0, -1.62, 1.62][i];
+                : [-1.62, 0, 1.62][lane];
           const moving = q.start !== q.end;
           model.g.visible = true;
           model.g.position.set(offset, 0, z - (lead || partner ? 0 : 0.68));
@@ -661,7 +686,10 @@ export function town(canvas: HTMLCanvasElement) {
                 );
             if (mode === "High five")
               model.g.rotation.z = offset * 0.085 * stage.lift;
-            model.reach(lead ? 1 : 0, lead ? stage.source : stage.recipient);
+            model.reach(
+              lead !== !!q.mirror ? 1 : 0,
+              lead ? stage.source : stage.recipient,
+            );
           } else if (lead && needsProp(mode)) {
             const hand = stage.source.clone();
             hand.x += offset;
@@ -671,6 +699,19 @@ export function town(canvas: HTMLCanvasElement) {
             stage.object.y += hand.y - stage.source.y;
           }
         });
+        for (const [prop, name] of q.carried ?? []) {
+          const model = person(name),
+            obj = objects.get(prop)!;
+          const side = model.g.position.x > 0 ? 1 : -1;
+          const hand = model.reachRig.visible
+            ? model.freeHand()
+            : model.g.localToWorld(new T.Vector3(side * 0.55, 0.99, 0.57));
+          if (!model.reachRig.visible) model.reach(side > 0 ? 1 : 0, hand);
+          obj.visible = true;
+          obj.rotation.set(0, 0.18, 0);
+          obj.position.copy(hand);
+          obj.position.y += 0.19;
+        }
         if (needsProp(mode)) {
           const obj = objects.get(q.prop)!;
           obj.visible = true;
@@ -799,7 +840,7 @@ export function town(canvas: HTMLCanvasElement) {
       cam.lookAt(x, y + (q.action === "Jump" ? 0.24 : 0), f);
       r.render(s, cam);
       ctx.drawImage(r.domElement, 0, 0);
-      if (q.text.trim()) {
+      if (q.text.trim() && captions) {
         ctx.font = "bold 24px Arial";
         ctx.textAlign = "center";
         const lines: string[] = [];

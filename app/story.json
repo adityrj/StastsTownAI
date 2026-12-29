@@ -19,16 +19,17 @@
     "name": "The missing player",
     "speaker": "Finn",
     "voice": "am_michael",
-    "guests": [],
+    "guests": ["Zara"],
     "location": "Park",
     "text": "That belongs to Noor. She left the game early.",
-    "action": "Walk",
+    "action": "Idle",
     "camera": "Tracking",
-    "start": -3,
+    "start": 0,
     "end": 0,
     "zoom": 1,
     "expression": "Worried",
-    "interaction": "None"
+    "interaction": "None",
+    "transition": "Dissolve"
   },
   {
     "name": "A delivery",
@@ -45,13 +46,14 @@
     "expression": "Happy",
     "interaction": "Give",
     "prop": "Ball",
-    "target": "Finn"
+    "target": "Finn",
+    "transition": "Dissolve"
   },
   {
     "name": "One last game",
     "speaker": "Noor",
     "voice": "af_nicole",
-    "guests": [],
+    "guests": ["Finn"],
     "location": "Beach",
     "text": "I thought I’d lost it! Can we still play?",
     "action": "Wave",
@@ -60,7 +62,8 @@
     "end": 0,
     "zoom": 1,
     "expression": "Surprised",
-    "interaction": "None"
+    "interaction": "None",
+    "transition": "Fade"
   },
   {
     "name": "Heads up",
@@ -77,7 +80,8 @@
     "expression": "Happy",
     "interaction": "Toss",
     "prop": "Ball",
-    "target": "Noor"
+    "target": "Noor",
+    "transition": "Dissolve"
   },
   {
     "name": "Lucky catch",
@@ -93,6 +97,7 @@
     "zoom": 1,
     "expression": "Happy",
     "interaction": "High five",
-    "target": "Noor"
+    "target": "Noor",
+    "transition": "Dissolve"
   }
 ]
