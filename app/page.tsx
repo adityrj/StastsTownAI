@@ -1,0 +1,621 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import {
+  Box,
+  Download,
+  Clapperboard,
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  Maximize,
+  Video,
+  PersonStanding,
+  AlignLeft,
+  Film,
+  CodeXml,
+  RotateCcw,
+  Monitor,
+  Smartphone,
+  Clock3,
+  ChevronRight,
+} from "lucide-react";
+import StoryTools, { api } from "./StoryTools";
+import { fps, minimum, timeline } from "./timing";
+import sample from "./story.json";
+import { town, actions, cameras, Shot } from "./town";
+const pad = (n: number) => String(n).padStart(2, "0");
+const stamp = (t: number) =>
+  pad(Math.floor(t / 60)) + ":" + pad(Math.floor(t % 60));
+export default function Studio() {
+  const canvas = useRef<HTMLCanvasElement>(null),
+    world = useRef<ReturnType<typeof town> | null>(null);
+  const [shots, set] = useState<Shot[]>(sample),
+    [pics, images] = useState<string[]>([]),
+    [position, locate] = useState(0),
+    [playing, play] = useState(false),
+    [busy, status] = useState(""),
+    [error, warn] = useState(""),
+    [json, edit] = useState<string | null>(null);
+  const index = Math.min(shots.length - 1, Math.floor(position)),
+    q = shots[index];
+  const [voice, choose] = useState("af_heart");
+  const [loaded, ready] = useState(false);
+  const player = useRef<HTMLAudioElement | null>(null);
+  const [track, saveTrack] = useState<{
+    key: string;
+    blob: Blob;
+    counts: number[];
+  } | null>(null);
+  const [retry, again] = useState(0);
+  const [failed, fail] = useState("");
+  const key = JSON.stringify({
+    lines: shots.map((s) => s.text),
+    minimums: shots.map(minimum),
+    voice,
+  });
+  const sound = voice && track?.key === key ? track.blob : null;
+  const pending = !!voice && !sound;
+  const plan = timeline(
+    sound
+      ? track!.counts
+      : shots.map((s) =>
+          Math.max(
+            minimum(s),
+            Math.ceil(fps * (s.text.trim().split(/\s+/).length * 0.4 + 0.45)),
+          ),
+        ),
+  );
+  const { total } = plan,
+    time = plan.seconds(position);
+  const seek = (t: number) => locate(plan.at(t));
+  useEffect(() => {
+    if (!loaded || !pending) return;
+    const controller = new AbortController();
+    fail("");
+    warn("");
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(api + "/narrate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: key,
+          signal: controller.signal,
+        });
+        if (!response.ok)
+          throw Error((await response.json()).detail || "Kokoro unavailable");
+        const counts = JSON.parse(response.headers.get("X-Frames") || "[]");
+        if (counts.length !== shots.length)
+          throw Error("Restart the updated API on port 8001");
+        const blob = await response.blob();
+        if (!controller.signal.aborted) saveTrack({ key, blob, counts });
+      } catch (e) {
+        if (!controller.signal.aborted) {
+          fail(key);
+          warn(
+            (e instanceof Error ? e.message : "Narration failed") +
+              " · Retry or select Silent",
+          );
+        }
+      }
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [key, loaded, pending, retry]);
+  async function toggle() {
+    if (playing) {
+      play(false);
+      return;
+    }
+    warn("");
+    try {
+      const offset = time >= total ? 0 : time;
+      const blob = sound;
+      if (blob) {
+        const audio = new Audio(URL.createObjectURL(blob));
+        player.current = audio;
+        audio.currentTime = offset;
+        await audio.play();
+      }
+      seek(offset);
+      play(true);
+    } catch (e) {
+      if (player.current) {
+        player.current.pause();
+        URL.revokeObjectURL(player.current.src);
+        player.current = null;
+      }
+      warn(
+        e instanceof Error
+          ? e.message + " · Check narration or select Silent."
+          : "Playback failed",
+      );
+    } finally {
+      status("");
+    }
+  }
+  function change(p: Partial<Shot>) {
+    play(false);
+    set(shots.map((s, i) => (i === index ? { ...s, ...p } : s)));
+  }
+  function draw(t: number) {
+    const pos = plan.at(t),
+      i = Math.min(shots.length - 1, Math.floor(pos));
+    world.current?.draw(shots[i], pos - i, t);
+  }
+  useEffect(() => {
+    try {
+      world.current = town(canvas.current!);
+    } catch {
+      warn("WebGL 2 unavailable. Enable graphics acceleration.");
+    }
+    const preference = localStorage.getItem("town-voice");
+    if (
+      preference !== null &&
+      ["", "af_heart", "af_bella", "am_michael"].includes(preference)
+    )
+      choose(preference);
+    const saved = localStorage.getItem("town1");
+    if (saved) set(JSON.parse(saved));
+    ready(true);
+    return () => world.current?.dispose();
+  }, []);
+  useEffect(() => {
+    if (!loaded || !world.current) return;
+    localStorage.setItem("town1", JSON.stringify(shots));
+    images(
+      shots.map((_, i) => {
+        draw(plan.seconds(i + 0.4));
+        return canvas.current!.toDataURL("image/jpeg", 0.65);
+      }),
+    );
+    draw(time);
+  }, [shots, loaded]);
+  useEffect(() => {
+    if (!busy) draw(time);
+  }, [time, busy, sound, shots]);
+  useEffect(() => {
+    if (!playing) return;
+    const start = performance.now() - time * 1000;
+    let id = 0;
+    function tick(now: number) {
+      const t = Math.min(
+        total,
+        player.current
+          ? player.current.ended
+            ? total
+            : player.current.currentTime
+          : (now - start) / 1000,
+      );
+      seek(t);
+      if (t >= total) play(false);
+      else id = requestAnimationFrame(tick);
+    }
+    id = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(id);
+      if (player.current) {
+        player.current.pause();
+        URL.revokeObjectURL(player.current.src);
+        player.current = null;
+      }
+    };
+  }, [playing]);
+  function go(t: number) {
+    play(false);
+    seek(t);
+  }
+  async function render() {
+    play(false);
+    warn("");
+    try {
+      if (!world.current) throw Error();
+
+      const frames: Blob[] = [];
+      for (let i = 0; i < plan.frames; i++) {
+        status("Rendering " + Math.floor((100 * i) / plan.frames) + "%");
+        draw(i / 24);
+        frames.push(
+          await new Promise<Blob>((yes, no) =>
+            canvas.current!.toBlob(
+              (b) => (b ? yes(b) : no()),
+              "image/jpeg",
+              0.93,
+            ),
+          ),
+        );
+      }
+      status("Encoding…");
+      const data = new FormData();
+      data.append("frames", new Blob(frames), "frames.mjpg");
+      if (sound) data.append("audio", sound, "voice.wav");
+      const res = await fetch(api + "/export", {
+        method: "POST",
+        body: data,
+      });
+      if (!res.ok) throw Error();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await res.blob());
+      a.download =
+        shots[0].name === sample[0].name
+          ? "Lost Puppy.mp4"
+          : "StastsTownAi.mp4";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch (e) {
+      warn(
+        e instanceof Error && e.message
+          ? e.message
+          : "Export failed. Check FastAPI on port 8001.",
+      );
+    } finally {
+      status("");
+    }
+  }
+  function apply() {
+    try {
+      const list = JSON.parse(
+        json!
+          .trim()
+          .replace(/^```(?:json)?/i, "")
+          .replace(/```$/, ""),
+      );
+      if (
+        !Array.isArray(list) ||
+        list.length < 1 ||
+        list.length > 60 ||
+        list.some(
+          (s) =>
+            s.text?.length > 180 ||
+            (s.duration !== undefined &&
+              (!Number.isFinite(s.duration) ||
+                s.duration < 1 ||
+                s.duration > 60)) ||
+            !actions.includes(s.action) ||
+            !cameras.includes(s.camera) ||
+            !["Leo", "Mia", "Both", "Pup"].includes(s.focus) ||
+            ![s.name, s.text].every((v) => typeof v === "string") ||
+            ![s.start, s.end, s.dog, s.to].every(
+              (v) => Number.isFinite(v) && Math.abs(v) <= 25,
+            ) ||
+            typeof s.zoom !== "number" ||
+            s.zoom < 0.7 ||
+            s.zoom > 1.5,
+        )
+      )
+        throw Error();
+      set(list);
+      locate(0);
+      warn("");
+      edit(null);
+    } catch {
+      alert(
+        "Use 1–60 scenes (optional duration 1–60 seconds) with the sample fields, captions under 181 characters, positions ±25 and zoom 0.7–1.5.",
+      );
+    }
+  }
+  return (
+    <main inert={!!busy}>
+      <header>
+        <b>
+          <Box size={25} />
+          StastsTownAi
+        </b>
+        <span className="divider" />{" "}
+        <strong className="truncate max-w-32">
+          {shots[0].name === sample[0].name ? "Lost Puppy" : shots[0].name}
+        </strong>
+        <small className="ml-3 flex items-center gap-2">
+          <i /> Local project
+        </small>
+        <button
+          className="ml-auto outlineBtn"
+          onClick={() => {
+            play(false);
+            edit(JSON.stringify(shots, null, 2));
+          }}
+        >
+          <CodeXml /> Story JSON
+        </button>
+        <select
+          className="voice"
+          aria-label="Narration voice"
+          value={voice}
+          onChange={(e) => {
+            play(false);
+            choose(e.target.value);
+            localStorage.setItem("town-voice", e.target.value);
+            warn("");
+          }}
+        >
+          <option value="af_heart">Kokoro · Heart</option>
+          <option value="af_bella">Kokoro · Bella</option>
+          <option value="am_michael">Kokoro · Michael</option>
+          <option value="">Silent</option>
+        </select>
+        <button className="primary" disabled={pending} onClick={render}>
+          <Download />
+          {busy ||
+            (pending
+              ? failed === key
+                ? "Voice error"
+                : "Timing…"
+              : "Export MP4")}
+        </button>
+      </header>
+      <div className="workspace">
+        <aside>
+          <h2>
+            <Clapperboard />
+            Scenes <em>{shots.length}</em>
+            <button
+              className="ml-auto purple"
+              disabled={shots.length >= 60}
+              title="Insert scene"
+              onClick={() => {
+                play(false);
+                const next = [...shots];
+                next.splice(index + 1, 0, {
+                  ...q,
+                  name: "New scene",
+                  text: "",
+                  action: "Idle",
+                  start: q.end,
+                  dog: q.to,
+                  duration: undefined,
+                });
+                set(next);
+                locate(index + 1);
+              }}
+            >
+              + Add
+            </button>
+          </h2>
+          {shots.map((s, i) => (
+            <button
+              key={i}
+              className={"shot " + (index === i ? "active" : "")}
+              onClick={() => go(plan.seconds(i))}
+            >
+              <small>{pad(i + 1)}</small>
+              <div
+                className="thumb"
+                style={{ backgroundImage: "url(" + (pics[i] || "") + ")" }}
+              />
+              <div className="truncate">
+                {s.name}
+                <small className="block mt-1">
+                  {(plan.counts[i] / fps).toFixed(1)}s
+                </small>
+              </div>
+            </button>
+          ))}
+        </aside>
+        <section>
+          <div className="strip">
+            <Monitor />
+            Preview
+            <span className="ml-auto flex items-center gap-1">
+              <Smartphone />
+              9:16
+            </span>
+          </div>
+          <div className="stage">
+            <canvas ref={canvas} />
+            {error && (
+              <button
+                onClick={() => {
+                  warn("");
+                  if (pending) again((n) => n + 1);
+                }}
+              >
+                {error} ×
+              </button>
+            )}
+          </div>
+          <div className="controls">
+            <small>
+              {stamp(time)} / {stamp(total)}
+            </small>
+            <button
+              aria-label="Previous"
+              onClick={() => go(plan.seconds(Math.max(0, index - 1)))}
+            >
+              <SkipBack />
+            </button>
+            <button
+              className="start"
+              aria-label="Play or pause"
+              disabled={pending}
+              onClick={toggle}
+            >
+              {playing ? <Pause /> : <Play />}
+            </button>
+            <button
+              aria-label="Next"
+              onClick={() =>
+                go(plan.seconds(Math.min(shots.length - 1, index + 1)))
+              }
+            >
+              <SkipForward />
+            </button>
+            <button
+              aria-label="Fullscreen"
+              onClick={() => canvas.current?.requestFullscreen()}
+            >
+              <Maximize />
+            </button>
+          </div>
+        </section>
+        <aside className="right">
+          <h2>
+            <Film />
+            Scene settings
+            <button
+              className="ml-auto"
+              title="Reset scene"
+              onClick={() =>
+                change({
+                  ...sample[index % sample.length],
+                  duration: undefined,
+                })
+              }
+            >
+              <RotateCcw />
+            </button>
+          </h2>
+          <small className="purple">SCENE {pad(index + 1)}</small>
+          <input
+            className="title"
+            value={q.name}
+            onChange={(e) => change({ name: e.target.value })}
+          />
+          <label>
+            <AlignLeft />
+            Caption & narration
+          </label>
+          <textarea
+            maxLength={180}
+            value={q.text}
+            onChange={(e) => change({ text: e.target.value })}
+          />
+          <label>
+            Minimum seconds{" "}
+            <input
+              aria-label="Minimum seconds"
+              className="ml-auto w-20"
+              type="number"
+              min={1}
+              max={60}
+              step={0.5}
+              placeholder="Auto"
+              value={q.duration ?? ""}
+              onChange={(e) =>
+                change({
+                  duration: e.target.value
+                    ? Math.min(60, Math.max(1, +e.target.value))
+                    : undefined,
+                })
+              }
+            />
+          </label>
+          <label>
+            <PersonStanding />
+            Leo’s action
+          </label>
+          <select
+            value={q.action}
+            onChange={(e) => change({ action: e.target.value })}
+          >
+            {actions.map((a) => (
+              <option key={a}>{a}</option>
+            ))}
+          </select>
+          <label>
+            <Video />
+            Camera movement
+          </label>
+          <select
+            value={q.camera}
+            onChange={(e) => change({ camera: e.target.value })}
+          >
+            {cameras.map((a) => (
+              <option key={a}>{a}</option>
+            ))}
+          </select>
+          <label>
+            Zoom <small className="ml-auto">{q.zoom.toFixed(2)}×</small>
+          </label>
+          <input
+            type="range"
+            min=".7"
+            max="1.5"
+            step=".05"
+            value={q.zoom}
+            onChange={(e) => change({ zoom: +e.target.value })}
+          />
+          <button
+            className="mt-5 mb-4 text-red-300"
+            disabled={shots.length === 1}
+            onClick={() => {
+              play(false);
+              set(shots.filter((_, i) => i !== index));
+              locate(Math.min(index, shots.length - 2));
+            }}
+          >
+            Remove scene
+          </button>
+        </aside>
+      </div>
+      <footer>
+        <h2>
+          <Film />
+          Timeline{" "}
+          <small className="ml-auto flex gap-2">
+            <Clock3 />
+            {pending ? "~" : ""}
+            {total.toFixed(2)}s · 24 fps
+          </small>
+        </h2>
+        <div className="track">
+          <div className="flex justify-between">
+            {Array.from({ length: 7 }, (_, i) => (total * i) / 6).map((t) => (
+              <small key={t}>{total < 7 ? t.toFixed(1) + "s" : stamp(t)}</small>
+            ))}
+          </div>
+          <div className="flex gap-1 mt-2">
+            {shots.map((s, i) => (
+              <div
+                className={"clip " + (index === i ? "active" : "")}
+                key={i}
+                style={{
+                  flex: plan.counts[i] + " 1 0",
+                  minWidth: 0,
+                  backgroundImage:
+                    "linear-gradient(0deg,#100b21cc,transparent),url(" +
+                    (pics[i] || "") +
+                    ")",
+                }}
+              >
+                <strong>
+                  {pad(i + 1)} &nbsp; {s.name}
+                </strong>
+              </div>
+            ))}
+          </div>
+          <div
+            className="cursor"
+            style={{ left: (time / total) * 100 + "%" }}
+          />
+          <input
+            aria-label="Timeline"
+            type="range"
+            min="0"
+            max={total}
+            step=".01"
+            value={time}
+            onChange={(e) => go(+e.target.value)}
+          />
+        </div>
+      </footer>
+      {json !== null && (
+        <div className="modal">
+          <article>
+            <h2>Story JSON · Auto timing</h2>
+            <StoryTools edit={edit} />
+            <textarea value={json} onChange={(e) => edit(e.target.value)} />
+            <div className="flex justify-end gap-5 mt-4">
+              <button onClick={() => edit(null)}>Cancel</button>
+              <button className="primary" onClick={apply}>
+                Apply story
+                <ChevronRight />
+              </button>
+            </div>
+          </article>
+        </div>
+      )}
+    </main>
+  );
+}

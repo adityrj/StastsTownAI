@@ -1,0 +1,95 @@
+import json
+import shutil
+import subprocess
+import tempfile
+import urllib.request
+from pathlib import Path
+from typing import Annotated, Literal
+
+import imageio_ffmpeg
+from fastapi import FastAPI, Request, Response, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+from speech import narrate
+
+app = FastAPI()
+origins = ['http://127.0.0.1:3000', 'http://localhost:3000']
+app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=['POST'], allow_headers=['*'], expose_headers=['X-Frames'])
+
+
+class Script(BaseModel):
+    lines: list[Annotated[str, Field(max_length=180)]] = Field(min_length=1, max_length=60)
+    minimums: list[Annotated[int, Field(ge=24, le=1440)]] | None = None
+    voice: Literal["af_heart", "am_michael", "af_bella"]
+
+
+@app.post("/narrate")
+def audio(script: Script):
+    minimums = script.minimums or [48]*len(script.lines)
+    if len(minimums) != len(script.lines):
+        raise HTTPException(422, "One minimum per scene required")
+    wav, counts = narrate(script.lines, script.voice, minimums)
+    return Response(wav, media_type="audio/wav", headers={"X-Frames":json.dumps(counts)})
+
+
+class Idea(BaseModel):
+    prompt: str = Field(max_length=5000)
+    model: str = Field(pattern=r"^[A-Za-z0-9_.:/-]{1,100}$")
+
+
+def ollama(path, data=None):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/" + path,
+                                    json.dumps(data).encode() if data else None,
+                                    timeout=180) as res:
+            return json.load(res)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(503, "Start Ollama with an installed local model or paste JSON.") from exc
+
+
+@app.get("/models")
+def models():
+    return [m["name"] for m in ollama("tags")["models"] if "cloud" not in m["name"].lower() and m.get("size",0)>1000000 and not m.get("remote_host")]
+
+
+@app.post("/story")
+def story(idea: Idea):
+    if idea.model not in models():
+        raise HTTPException(400, "Choose an installed model.")
+    shot = {"type":"object", "properties":{
+        "name":{"type":"string"}, "text":{"type":"string"},
+        "action":{"enum":["Walk","Run","Jump","Idle","Wave"]},
+        "camera":{"enum":["Wide","Orbit","Tracking","Push in","Crane","Pull back"]},
+        "focus":{"enum":["Leo","Pup","Mia","Both"]},
+        **{k:{"type":"integer","minimum":-12,"maximum":12} for k in ["start","end","dog","to"]},
+        "zoom":{"enum":[0.85,1,1.1]}
+    }}
+    shot["required"] = list(shot["properties"])
+    schema = {"type":"array","items":shot,"minItems":1,"maxItems":16}
+    result = ollama("generate", {"model":idea.model, "stream":False,
+        "prompt":idea.prompt, "format":schema, "think":False,
+        "options":{"num_ctx":6144, "num_predict":4000}})
+    try:
+        return json.loads(result["response"])
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(422, "Incomplete story. Try another model.") from exc
+
+
+@app.post('/export')
+def export(request: Request, frames: UploadFile, audio: UploadFile | None = None):
+    if request.headers.get('origin') not in origins:
+        raise HTTPException(403)
+    if frames.size > 3_000_000_000 or (audio and audio.size > 240_000_000):
+        raise HTTPException(413)
+    with tempfile.TemporaryDirectory() as folder:
+        src = Path(folder)/'frames.mjpg'
+        dst = Path(folder)/'town.mp4'
+        with src.open('wb') as out:
+            shutil.copyfileobj(frames.file, out)
+        sound = ['-an']
+        if audio:
+            wav = Path(folder)/'speech.wav'
+            wav.write_bytes(audio.file.read())
+            sound = ['-f','wav','-i',str(wav),'-c:a','aac','-b:a','96k']
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-f','mjpeg','-framerate','24','-i',str(src),*sound,'-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-movflags','+faststart',str(dst)],check=True,timeout=1800)
+        return Response(dst.read_bytes(),media_type='video/mp4')
