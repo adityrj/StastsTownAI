@@ -4,7 +4,7 @@ Local 9:16 animation editor for Chrome with WebGL 2. Initial installation needs 
 
 ![StastsTownAi studio](studio.png)
 
-[Watch the narrated example](Sunrise%20Race.mp4) · [Story prompt](story-prompt.txt)
+[Watch the narrated example](Lucky%20Catch.mp4) · [Story prompt](story-prompt.txt)
 
 ## Run after installation
 
@@ -38,13 +38,23 @@ On Windows create the environment with py -3.12 -m venv .speech and use .speech\
 
 ## Cast and locations
 
-Open **Story JSON → Load example → Apply story** to try Sunrise Race. Applying replaces the current project. Copy your existing JSON first if you want to keep it.
+Open **Story JSON → Load example → Apply story** to try Lucky Catch. Applying replaces the current project. Copy your existing JSON first if you want to keep it.
 
 - Enter the speaker's name in Scene settings. Press Enter or click away to commit. This changes the current scene. Names are case sensitive. A recurring name produces the same blocky human, with appearance derived from the name.
 - Choose a voice for the speaker. Changing a voice updates all lines spoken by that character. Up to 12 speakers receive distinct English Kokoro voices automatically. In JSON, omit voice for automatic casting or use one consistent, unique ID per speaker from [the prompt](story-prompt.txt).
-- Guests are zero to two additional visible characters. Separate their names with commas in the editor or use a JSON array. They accompany the lead. Give each dialogue turn its own scene. Mouth movement is procedural.
+- Guests are zero to two additional visible characters. Separate their names with commas in the editor or use a JSON array. They accompany the lead. Give each dialogue turn its own scene.
 - Choose Town, Park, Forest, Snow or Beach. Sets are generated locally and reused between scenes. The editor does not create arbitrary scenery or custom objects from text.
 - [Phase 3 JSON](app/legacy.json) still renders the previous town cast and uses the narrator selector. Customize cast switches a legacy scene to a named speaker.
+
+## Expressions, objects and partners
+
+Choose a scene and scroll through Scene settings. The same fields work in imported JSON. The renderer reads explicit instructions, so mentioning a prop in dialogue alone does not add it.
+
+- Set expression to Neutral, Happy, Sad, Worried, Surprised or Angry. Named speakers use the energy and high-frequency content of their Kokoro audio to animate mouth opening and width. Pauses and silent exports have no speech motion. This is an audio approximation without phoneme alignment.
+- Choose Hold or Pick up for a single character. Give, Toss and High five require a guest. The target field picks the partner by name and defaults to the first guest. The other guest can watch.
+- The prop field accepts Ball, Apple, Book or Gift. Use it with Hold, Pick up, Give or Toss. Each scene is independent. Use Hold in the following scene if a character should keep the object visible.
+- Pick up and partner interactions set action to Idle and end to start in the editor. Use those same values in imported JSON. Choosing another action clears a conflicting interaction. Hold works during movement.
+- Earlier scripts without these fields still work. The sample prompt and the Ollama schema include the new controls.
 
 ## Timing and animation
 
@@ -63,9 +73,11 @@ Run npm run build and npx tsc --noEmit. With both servers running and Chrome ins
 
     node editing.mjs
     node cast.mjs
+    node performance.mjs
+    node interactions.mjs
     node test.mjs
     .speech/bin/python verify_audio.py
     node dynamic.mjs
     node generate.mjs
 
-The sample test replaces studio.png and Sunrise Race.mp4. The audio test checks frame counts and waveform alignment. The dynamic test exports one and nine scenes to a temporary folder. Pass a video path and its matching JSON path to verify_audio.py to check those exports. The generation test requires a running Ollama model and copies the example prompt to the clipboard.
+The sample test replaces studio.png and Lucky Catch.mp4. The audio test checks frame counts and waveform alignment. The dynamic test exports one and nine scenes to a temporary folder. Pass a video path and its matching JSON path to verify_audio.py to check those exports. The generation test requires a running Ollama model and copies the example prompt to the clipboard.

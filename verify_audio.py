@@ -1,4 +1,4 @@
-"""Run after node test.mjs with the Phase 4 API running."""
+"""Run after node test.mjs with the Phase 5 API running."""
 import io, math, sys
 import json
 import subprocess
@@ -21,7 +21,7 @@ def request(lines, voice, minimums=None):
             return np.split(np.frombuffer(wav.readframes(wav.getnframes()), "<i2").astype(float), np.cumsum(counts[:-1])*1000)
 
 
-def verify(src="Sunrise Race.mp4", script="app/story.json"):
+def verify(src="Lucky Catch.mp4", script="app/story.json"):
     story = json.loads(Path(script).read_text())
     minimums = [math.ceil(24*s.get("duration",max(2, abs(s["end"]-s["start"])/(4 if s["action"]=="Run" else 2),abs(s.get("dog",0)-s.get("to",0))/4))) for s in story]
     # Independent single-voice renders catch accidental narrator fallback.

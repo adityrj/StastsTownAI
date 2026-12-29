@@ -20,6 +20,15 @@ import {
   Clock3,
   ChevronRight,
 } from "lucide-react";
+import {
+  mouthFrames,
+  checkPerformance,
+  interactions,
+  expressions,
+  props,
+  needsPartner,
+  needsProp,
+} from "./performance";
 import StoryTools, { api } from "./StoryTools";
 import { fps, minimum, timeline } from "./timing";
 import { castStory, validCast, places, voices, voiceName } from "./cast";
@@ -48,6 +57,7 @@ export default function Studio() {
     key: string;
     blob: Blob;
     counts: number[];
+    mouth: ReturnType<typeof mouthFrames>;
   } | null>(null);
   const [retry, again] = useState(0);
   const [failed, fail] = useState("");
@@ -91,7 +101,11 @@ export default function Studio() {
         if (counts.length !== shots.length)
           throw Error("Restart the updated API on port 8001");
         const blob = await response.blob();
-        if (!controller.signal.aborted) saveTrack({ key, blob, counts });
+        const mouth = mouthFrames(
+          await blob.arrayBuffer(),
+          counts.reduce((a: number, b: number) => a + b, 0),
+        );
+        if (!controller.signal.aborted) saveTrack({ key, blob, counts, mouth });
       } catch (e) {
         if (!controller.signal.aborted) {
           fail(key);
@@ -151,6 +165,18 @@ export default function Studio() {
         throw Error(
           "Enter one speaker and up to two other names, each 1–28 characters.",
         );
+      const edited = next[index];
+      if (needsPartner(edited.interaction)) {
+        if (!edited.guests?.length)
+          Object.assign(edited, {
+            interaction: "None",
+            target: undefined,
+            prop: undefined,
+          });
+        else if (!edited.guests.includes(edited.target))
+          edited.target = edited.guests[0];
+      }
+      checkPerformance(edited);
       set(castStory(next));
       warn("");
     } catch (e) {
@@ -164,7 +190,16 @@ export default function Studio() {
   function draw(t: number) {
     const pos = plan.at(t),
       i = Math.min(shots.length - 1, Math.floor(pos));
-    world.current?.draw(shots[i], pos - i, t);
+    const frame = Math.floor(t * fps + 1e-6),
+      mouth = sound ? track?.mouth : null;
+    world.current?.draw(
+      shots[i],
+      pos - i,
+      t,
+      mouth?.open[frame] ?? 0,
+      mouth?.width[frame] ?? 0,
+      plan.counts[i] / fps,
+    );
   }
   useEffect(() => {
     try {
@@ -261,7 +296,7 @@ export default function Studio() {
       a.href = URL.createObjectURL(await res.blob());
       a.download =
         shots[0].name === sample[0].name
-          ? "Sunrise Race.mp4"
+          ? "Lucky Catch.mp4"
           : "StastsTownAi.mp4";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
@@ -310,6 +345,7 @@ export default function Studio() {
         )
       )
         throw Error();
+      list.forEach(checkPerformance);
       set(castStory(list));
       locate(0);
       warn("");
@@ -330,7 +366,7 @@ export default function Studio() {
         </b>
         <span className="divider" />{" "}
         <strong className="truncate max-w-32">
-          {shots[0].name === sample[0].name ? "Sunrise Race" : shots[0].name}
+          {shots[0].name === sample[0].name ? "Lucky Catch" : shots[0].name}
         </strong>
         <small className="ml-3 flex items-center gap-2">
           <i /> Local project
@@ -391,6 +427,10 @@ export default function Studio() {
                 next.splice(index + 1, 0, {
                   ...q,
                   name: "New scene",
+                  interaction: undefined,
+                  prop: undefined,
+                  target: undefined,
+                  expression: undefined,
                   text: "",
                   action: "Idle",
                   start: q.end,
@@ -491,6 +531,10 @@ export default function Studio() {
               onClick={() =>
                 q.speaker
                   ? recast({
+                      interaction: undefined,
+                      prop: undefined,
+                      target: undefined,
+                      expression: undefined,
                       ...sample[index % sample.length],
                       voice: undefined,
                       duration: undefined,
@@ -618,6 +662,81 @@ export default function Studio() {
               </button>
             )}
           </div>
+          {q.speaker && (
+            <div className="castFields grid grid-cols-2 gap-x-2">
+              <div>
+                <label>Expression</label>
+                <select
+                  aria-label="Expression"
+                  value={q.expression ?? "Happy"}
+                  onChange={(e) => change({ expression: e.target.value })}
+                >
+                  {expressions.map((a) => (
+                    <option key={a}>{a}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label>Interaction</label>
+                <select
+                  aria-label="Interaction"
+                  value={q.interaction ?? "None"}
+                  onChange={(e) => {
+                    const mode = e.target.value;
+                    recast({
+                      interaction: mode,
+                      prop: needsProp(mode)
+                        ? props.includes(q.prop)
+                          ? q.prop
+                          : "Ball"
+                        : undefined,
+                      target: needsPartner(mode) ? q.guests[0] : undefined,
+                      ...(mode !== "None" && mode !== "Hold"
+                        ? { action: "Idle", end: q.start }
+                        : {}),
+                    });
+                  }}
+                >
+                  {interactions.map((a) => (
+                    <option
+                      key={a}
+                      disabled={needsPartner(a) && !q.guests?.length}
+                    >
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {needsProp(q.interaction) && (
+                <div>
+                  <label>Object</label>
+                  <select
+                    aria-label="Object"
+                    value={q.prop}
+                    onChange={(e) => change({ prop: e.target.value })}
+                  >
+                    {props.map((a) => (
+                      <option key={a}>{a}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {needsPartner(q.interaction) && (
+                <div>
+                  <label>Partner</label>
+                  <select
+                    aria-label="Partner"
+                    value={q.target ?? q.guests[0]}
+                    onChange={(e) => change({ target: e.target.value })}
+                  >
+                    {q.guests.map((a) => (
+                      <option key={a}>{a}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
           <label>
             <AlignLeft />
             Caption & narration
@@ -654,7 +773,16 @@ export default function Studio() {
           <select
             aria-label="Action"
             value={q.action}
-            onChange={(e) => change({ action: e.target.value })}
+            onChange={(e) =>
+              change({
+                action: e.target.value,
+                ...(q.interaction &&
+                q.interaction !== "Hold" &&
+                e.target.value !== "Idle"
+                  ? { interaction: "None", prop: undefined, target: undefined }
+                  : {}),
+              })
+            }
           >
             {actions.map((a) => (
               <option key={a}>{a}</option>

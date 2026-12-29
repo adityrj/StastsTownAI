@@ -66,6 +66,9 @@ def story(idea: Idea):
         "name":{"type":"string"}, "text":{"type":"string"},
         "action":{"enum":["Walk","Run","Jump","Idle","Wave"]},
         "camera":{"enum":["Wide","Orbit","Tracking","Push in","Crane","Pull back"]},
+        "expression":{"enum":["Neutral","Happy","Sad","Surprised","Angry","Worried"]},
+        "interaction":{"enum":["None","Hold","Pick up","Give","Toss","High five"]},
+        "prop":{"enum":["Ball","Book","Gift","Apple","None"]},
         "speaker":{"type":"string","minLength":1,"maxLength":28},
         "guests":{"type":"array","items":{"type":"string","minLength":1,"maxLength":28},"maxItems":2},
         "location":{"enum":["Town","Park","Beach","Snow","Forest"]},
@@ -81,6 +84,15 @@ def story(idea: Idea):
         scenes = json.loads(result["response"])
         for scene in scenes:
             scene["guests"] = list(dict.fromkeys(g for g in scene["guests"] if g != scene["speaker"]))
+            mode = scene["interaction"]
+            if mode in ("Give","Toss","High five") and not scene["guests"]:
+                mode = scene["interaction"] = "None"
+            if mode in ("Give","Toss","High five","Pick up"):
+                scene.update(action="Idle",end=scene["start"])
+            if mode in ("None","High five"):
+                scene.pop("prop",None)
+            elif scene["prop"] == "None":
+                scene["prop"] = "Ball"
         return scenes
     except (ValueError, KeyError) as exc:
         raise HTTPException(422, "Incomplete story. Try another model.") from exc

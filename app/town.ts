@@ -1,7 +1,12 @@
 import * as T from "three";
+import { choreography, needsPartner, needsProp } from "./performance";
 import sample from "./legacy.json";
 export type Shot = Omit<(typeof sample)[number], "dog" | "to" | "focus"> & {
   duration?: number;
+  expression?: string;
+  interaction?: string;
+  prop?: string;
+  target?: string;
   dog?: number;
   to?: number;
   focus?: string;
@@ -300,18 +305,24 @@ export function town(canvas: HTMLCanvasElement) {
     b(g, hair, -0.31, 2.13, 0.44, 0.38, 0.29, 0.14);
     b(g, hair, 0.11, 2.18, 0.44, 0.46, 0.13, 0.14);
     const eyes: T.Mesh[] = [];
+    const brows: T.Mesh[] = [],
+      corners: T.Mesh[] = [],
+      shins: T.Group[] = [];
     const legs = [],
       arms = [];
     for (const k of [-1, 1]) {
       b(g, hair, k * 0.47, 2, 0, 0.11, 0.42, 0.88);
       eyes.push(b(g, dark, k * 0.2, 1.87, 0.44, 0.085, 0.16, 0.04));
       b(g, "#ff836a", k * 0.31, 1.73, 0.44, 0.15, 0.06, 0.03);
-      b(g, dark, k * 0.118, 1.695, 0.446, 0.04, 0.08, 0.03).rotation.z =
-        -k * 0.5;
+      brows.push(b(g, hair, k * 0.2, 2.01, 0.458, 0.16, 0.038, 0.032));
+      corners.push(b(g, dark, k * 0.118, 1.695, 0.446, 0.038, 0.072, 0.03));
       const l = group(g, k * 0.21, 0.66);
       legs.push(l);
-      b(l, "#263455", 0, -0.29, 0, 0.37, 0.6, 0.4);
-      b(l, white, 0, -0.56, 0.05, 0.39, 0.2, 0.53);
+      b(l, "#263455", 0, -0.15, 0, 0.37, 0.35, 0.4);
+      const shin = group(l, 0, -0.3);
+      shins.push(shin);
+      b(shin, "#263455", 0, -0.13, 0, 0.36, 0.32, 0.39);
+      b(shin, white, 0, -0.26, 0.05, 0.39, 0.2, 0.53);
       const a = group(g, k * 0.54, 1.34);
       arms.push(a);
       b(a, shirt, 0, -0.27, 0, 0.28, 0.64, 0.45);
@@ -321,25 +332,85 @@ export function town(canvas: HTMLCanvasElement) {
     const head = group(g, 0, 1.45);
     for (const part of [...g.children])
       if (part !== head && part.position.y > 1.45) head.attach(part);
+    const reachRig = group(s);
+    reachRig.visible = false;
+    const upper = b(reachRig, shirt, 0, 0, 0, 0.27, 1, 0.29),
+      fore = b(reachRig, shirt, 0, 0, 0, 0.24, 1, 0.26),
+      hand = b(reachRig, skin, 0, 0, 0, 0.255, 0.25, 0.27);
+    const axis = new T.Vector3(0, 1, 0);
+    function segment(mesh: T.Mesh, a: T.Vector3, c: T.Vector3) {
+      const dir = c.clone().sub(a);
+      mesh.position.lerpVectors(a, c, 0.5);
+      mesh.scale.y = dir.length() + 0.07;
+      mesh.quaternion.setFromUnitVectors(axis, dir.normalize());
+    }
     return {
       g,
+      head,
+      reachRig,
+      reach(i: number, point: T.Vector3) {
+        arms[i].visible = false;
+        reachRig.visible = true;
+        const shoulder = arms[i].getWorldPosition(new T.Vector3());
+        const dir = point.clone().sub(shoulder),
+          distance = dir.length();
+        dir.normalize();
+        const flex = new T.Vector3(i ? 0.32 : -0.32, -1, -0.32);
+        flex.addScaledVector(dir, -flex.dot(dir)).normalize();
+        const elbow = shoulder
+          .clone()
+          .lerp(point, 0.5)
+          .addScaledVector(
+            flex,
+            Math.sqrt(Math.max(0, 0.43 ** 2 - (distance / 2) ** 2)),
+          );
+        segment(upper, shoulder, elbow);
+        segment(fore, elbow, point);
+        hand.position.copy(point);
+      },
       pose(
         action: string,
         t: number,
         u: number,
         travel: number,
-        speaking = false,
+        jaw = 0,
+        spread = 0,
+        emotion = "Happy",
       ) {
-        mouth.scale.y = speaking
-          ? 0.055 + 0.085 * Math.abs(Math.sin(t * 16) * Math.cos(t * 7))
-          : 0.04;
+        reachRig.visible = false;
+        arms.forEach((a) => (a.visible = true));
+        const smile = emotion === "Happy",
+          sad = emotion === "Sad",
+          worried = emotion === "Worried",
+          angry = emotion === "Angry",
+          shock = emotion === "Surprised";
+        mouth.scale.y = (shock ? 0.085 : 0.035) + 0.155 * jaw;
+        mouth.scale.x =
+          (shock ? 0.125 : smile ? 0.24 : 0.19) + 0.085 * spread - 0.03 * jaw;
+        mouth.position.y = 0.205 - 0.032 * jaw;
+        for (let i = 0; i < 2; i++) {
+          const side = i ? 1 : -1;
+          brows[i].rotation.z =
+            side * (angry ? 0.48 : sad || worried ? -0.4 : smile ? 0.09 : 0);
+          brows[i].position.y =
+            0.56 +
+            (shock ? 0.067 : angry ? -0.035 : worried ? 0.026 : 0) +
+            jaw * 0.018;
+          corners[i].visible = smile || sad || worried;
+          corners[i].position.set(
+            side * (mouth.scale.x / 2 + 0.008),
+            0.205 + (smile ? 0.033 : -0.033),
+            0.45,
+          );
+          corners[i].rotation.z = side * (smile ? -0.52 : 0.52);
+        }
         const running = action === "Run",
           moving = running || action === "Walk";
         const phase = travel
           ? (travel * Math.PI) / (running ? 1.05 : 0.65)
           : t * (running ? 10 : 6);
         const stride = moving ? Math.sin(phase) * (running ? 0.83 : 0.48) : 0;
-        const bounce = action === "Jump" ? (u * 2) % 1 : 0;
+        const bounce = action === "Jump" ? u : 0;
         const flight = T.MathUtils.clamp((bounce - 0.18) / 0.64, 0, 1);
         const rise = 4 * flight * (1 - flight);
         const crouch =
@@ -353,20 +424,31 @@ export function town(canvas: HTMLCanvasElement) {
         g.rotation.x = running ? 0.12 : 0.025 * crouch;
         g.rotation.z = stride * 0.05;
         head.rotation.set(
-          0.035 * Math.sin(t * 4) - rise * 0.12,
+          0.035 * Math.sin(t * 4) -
+            rise * 0.12 +
+            (sad ? 0.17 : shock ? -0.1 : angry ? 0.07 : 0) +
+            jaw * 0.043,
           Math.sin(t * 2) * 0.12 - stride * 0.08,
           action === "Wave" ? 0.1 : 0.03 * Math.sin(t * 2),
         );
         for (const eye of eyes)
           eye.scale.y =
-            0.16 * Math.max(0.08, Math.min(1, Math.abs((t % 3.6) - 2.1) * 14));
+            (shock ? 0.21 : angry ? 0.105 : smile ? 0.14 : 0.16) *
+            Math.max(0.08, Math.min(1, Math.abs((t % 3.6) - 2.1) * 14));
         const wave =
           action === "Wave"
             ? T.MathUtils.smoothstep(Math.min(u, 1 - u), 0, 0.13)
             : 0;
         legs.forEach((leg, i) => {
           const side = i ? 1 : -1;
-          leg.rotation.x = side * stride + rise * 0.28;
+          const knee =
+            Math.max(0, -side * Math.cos(phase)) *
+              (running ? 0.91 : 0.42) *
+              Number(moving) +
+            0.45 * rise +
+            0.46 * crouch;
+          shins[i].rotation.x = knee;
+          leg.rotation.x = side * stride - knee * 0.55 - rise * 0.22;
           leg.position.y =
             0.66 + 0.1 * Math.max(0, side * Math.cos(phase)) * Math.abs(stride);
           arms[i].rotation.x = -leg.rotation.x * 0.9 - 0.22 * wave;
@@ -406,6 +488,44 @@ export function town(canvas: HTMLCanvasElement) {
     }
     return cast.get(name)!;
   }
+  const ball = group(s),
+    gift = group(s),
+    book = group(s),
+    apple = group(s);
+  const objects = new Map([
+    ["Ball", ball],
+    ["Gift", gift],
+    ["Book", book],
+    ["Apple", apple],
+  ]);
+  const sphere = new T.DodecahedronGeometry(0.25, 1);
+  const shell = new T.Mesh(
+    sphere,
+    new T.MeshLambertMaterial({ color: "#ff5326", flatShading: true }),
+  );
+  shell.castShadow = true;
+  ball.add(shell);
+  const band = new T.TorusGeometry(0.244, 0.015, 6, 24);
+  for (const a of [0, Math.PI / 2]) {
+    const ring = new T.Mesh(band, mats.get(white));
+    ring.rotation.y = a;
+    ball.add(ring);
+  }
+  b(gift, "#a52ecd", 0, 0, 0, 0.44, 0.4, 0.42);
+  b(gift, "#ef68ed", 0, 0.16, 0, 0.49, 0.11, 0.46);
+  b(gift, yellow, 0, 0, 0, 0.09, 0.44, 0.48);
+  b(gift, yellow, 0, 0, 0, 0.5, 0.44, 0.08);
+  for (const side of [-1, 1])
+    b(gift, yellow, side * 0.08, 0.255, 0, 0.16, 0.08, 0.1).rotation.z =
+      side * 0.5;
+  b(book, white, 0, 0, 0, 0.38, 0.49, 0.1);
+  b(book, "#1168c2", -0.19, 0, 0, 0.05, 0.52, 0.14);
+  for (const side of [-1, 1])
+    b(book, "#11aac9", 0, 0, side * 0.065, 0.41, 0.52, 0.035);
+  b(book, yellow, 0, 0.1, 0.09, 0.26, 0.08, 0.02);
+  b(apple, "#e32e33", 0, 0, 0, 0.34, 0.34, 0.32);
+  b(apple, brown, 0, 0.21, 0, 0.04, 0.11, 0.04);
+  b(apple, green, 0.08, 0.24, 0, 0.15, 0.07, 0.08).rotation.z = 0.35;
   const leo = actor("#1761ed", "#482823"),
     mia = actor("#f34078", "#b84c1a");
   mia.g.position.set(1.65, 0, 8);
@@ -429,6 +549,9 @@ export function town(canvas: HTMLCanvasElement) {
   return {
     dispose() {
       cube.dispose();
+      sphere.dispose();
+      band.dispose();
+      shell.material.dispose();
       sets.forEach((batch) => {
         batch.dispose();
         batch.material.dispose();
@@ -437,7 +560,7 @@ export function town(canvas: HTMLCanvasElement) {
       sun.shadow.dispose();
       r.dispose();
     },
-    draw(q: Shot, u: number, t: number) {
+    draw(q: Shot, u: number, t: number, jaw = 0, spread = 0, seconds = 2) {
       const ease = u * u * (3 - 2 * u),
         motion = 0.7 * u + 0.3 * ease;
       const z = T.MathUtils.lerp(q.start, q.end, motion),
@@ -449,7 +572,11 @@ export function town(canvas: HTMLCanvasElement) {
       (s.fog as T.FogExp2).color.setHex(
         location === "Town" ? 0xbfe7ff : skies[location],
       );
-      cast.forEach((model) => (model.g.visible = false));
+      cast.forEach((model) => {
+        model.g.visible = false;
+        model.reachRig.visible = false;
+      });
+      objects.forEach((o) => (o.visible = false));
       leo.g.visible = mia.g.visible = pup.visible = !q.speaker;
       let x = 0,
         f = z,
@@ -458,33 +585,107 @@ export function town(canvas: HTMLCanvasElement) {
         both = false,
         girl = false;
       if (q.speaker) {
-        const names = [q.speaker, ...(q.guests ?? [])];
+        const mode = q.interaction ?? "None",
+          pair = needsPartner(mode),
+          guests = [...(q.guests ?? [])];
+        if (q.target && guests.includes(q.target))
+          guests.sort(
+            (a, b) => Number(b === q.target) - Number(a === q.target),
+          );
+        const names = [q.speaker, ...guests],
+          // Keep contact and flight brief even on longer spoken lines.
+          gesture = T.MathUtils.clamp(
+            0.5 + (u - 0.5) * Math.max(1, seconds / 2.1),
+            0,
+            1,
+          ),
+          stage = choreography(q, gesture, z);
         both = names.length > 1;
         names.forEach((name, i) => {
           const model = person(name),
-            lead = i === 0;
-          const offset =
-            names.length === 1
+            lead = i === 0,
+            partner = pair && i === 1;
+          const offset = pair
+            ? (mode === "Toss" ? [-1.28, 1.28, 2.95] : [-1, 1, 2.64])[i]
+            : names.length === 1
               ? 0
               : names.length === 2
                 ? i
                   ? 1
                   : -1
                 : [0, -1.62, 1.62][i];
-          model.g.visible = true;
-          model.g.position.set(offset, 0, z - (lead ? 0 : 0.68));
           const moving = q.start !== q.end;
+          model.g.visible = true;
+          model.g.position.set(offset, 0, z - (lead || partner ? 0 : 0.68));
           model.g.rotation.y =
-            (q.end < q.start ? Math.PI : 0) - offset * (moving ? 0.04 : 0.21);
+            (q.end < q.start ? Math.PI : 0) -
+            offset * (moving ? 0.04 : pair ? 0.34 : 0.21);
+          const reaction =
+            partner && gesture > 0.48
+              ? mode === "Toss" && gesture < 0.68
+                ? "Surprised"
+                : "Happy"
+              : "Neutral";
           model.pose(
-            lead ? q.action : moving ? "Walk" : "Idle",
+            lead
+              ? q.action
+              : moving
+                ? q.action === "Run"
+                  ? "Run"
+                  : "Walk"
+                : "Idle",
             t + i * 0.45,
             u,
             z - q.start,
-            lead && !!q.text.trim() && u > 0.035 && u < 0.93,
+            lead ? jaw : 0,
+            lead ? spread : 0,
+            lead ? (q.expression ?? "Happy") : reaction,
           );
+          if (both && !moving)
+            model.head.rotation.y -=
+              Math.sign(offset) * (0.21 + 0.09 * Math.sin(Math.PI * u));
+          if (!lead)
+            model.head.rotation.x +=
+              0.1 * Math.sin(Math.PI * 4 * u) * Math.sin(Math.PI * u);
+          if (lead && stage.bend) {
+            model.g.scale.y *= 1 - 0.27 * stage.bend;
+            model.g.rotation.x += 0.28 * stage.bend;
+            model.head.rotation.x += 0.27 * stage.bend;
+          }
+          if (pair && (lead || partner)) {
+            if (mode === "Toss")
+              model.head.rotation.x -=
+                0.38 *
+                Math.sin(
+                  Math.PI * T.MathUtils.clamp((gesture - 0.28) / 0.45, 0, 1),
+                );
+            if (mode === "High five")
+              model.g.rotation.z = offset * 0.085 * stage.lift;
+            model.reach(lead ? 1 : 0, lead ? stage.source : stage.recipient);
+          } else if (lead && needsProp(mode)) {
+            const hand = stage.source.clone();
+            hand.x += offset;
+            stage.object.x += offset;
+            if (mode === "Hold") hand.y += model.g.position.y;
+            model.reach(1, hand);
+            stage.object.y += hand.y - stage.source.y;
+          }
         });
+        if (needsProp(mode)) {
+          const obj = objects.get(q.prop)!;
+          obj.visible = true;
+          obj.position.copy(stage.object);
+          obj.rotation.set(
+            0,
+            0.18,
+            mode === "Toss"
+              ? 2 * Math.PI * T.MathUtils.smoothstep(gesture, 0.32, 0.68)
+              : 0,
+          );
+        }
+        if (pair && names.length === 3) x = 0.65;
         if (names.length === 3) y = 1.52;
+        if (mode === "Toss") y = 1.67;
       } else {
         leo.g.position.set(-0.85, 0, z);
         leo.g.rotation.y =
@@ -566,10 +767,14 @@ export function town(canvas: HTMLCanvasElement) {
           q.zoom,
         q.speaker
           ? q.guests?.length === 2
-            ? 10.1
-            : both
-              ? 7.1
-              : 3.85
+            ? needsPartner(q.interaction)
+              ? 11.5
+              : 10.1
+            : q.interaction === "Toss"
+              ? 8.45
+              : both
+                ? 7.1
+                : 3.85
           : both
             ? Math.abs(z - d) * 0.5 + 2.8
             : 1.8,
