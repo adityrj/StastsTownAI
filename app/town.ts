@@ -1,6 +1,15 @@
 import * as T from "three";
-import sample from "./story.json";
-export type Shot = (typeof sample)[number] & { duration?: number };
+import sample from "./legacy.json";
+export type Shot = Omit<(typeof sample)[number], "dog" | "to" | "focus"> & {
+  duration?: number;
+  dog?: number;
+  to?: number;
+  focus?: string;
+  speaker?: string;
+  guests?: string[];
+  location?: string;
+  voice?: string;
+};
 export const cameras = [
   "Tracking",
   "Push in",
@@ -132,22 +141,157 @@ export function town(canvas: HTMLCanvasElement) {
       3,
     );
   // Batch the fixed town into one draw call.
-  city.updateMatrixWorld();
-  const batch = new T.InstancedMesh(cube, new T.MeshLambertMaterial(), 2000);
-  let count = 0;
-  city.traverse((o) => {
-    if (o instanceof T.Mesh) {
-      batch.setMatrixAt(count, o.matrixWorld);
-      batch.setColorAt(count++, o.material.color);
+  function batchScene(city: T.Group) {
+    city.updateMatrixWorld();
+    const batch = new T.InstancedMesh(cube, new T.MeshLambertMaterial(), 2000);
+    let count = 0;
+    city.traverse((o) => {
+      if (o instanceof T.Mesh) {
+        batch.setMatrixAt(count, o.matrixWorld);
+        batch.setColorAt(count++, o.material.color);
+      }
+    });
+    batch.count = count;
+    batch.castShadow = batch.receiveShadow = true;
+    s.remove(city);
+    s.add(batch);
+    return batch;
+  }
+  const sets = new Map([["Town", batchScene(city)]]);
+  const skies: Record<string, number> = {
+    Town: 0x72caff,
+    Park: 0x77d5ff,
+    Beach: 0xffbe92,
+    Forest: 0x99cec7,
+    Snow: 0xa8caff,
+  };
+  function landscape(name: string) {
+    const root = group(s),
+      snow = name === "Snow",
+      beach = name === "Beach",
+      park = name === "Park";
+    b(
+      root,
+      beach ? "#ffdc91" : snow ? "#e6f6ff" : park ? "#88c94e" : "#387852",
+      0,
+      -0.12,
+      0,
+      110,
+      0.22,
+      112,
+    );
+    if (beach) {
+      b(root, "#24b8ce", 24, 0, 0, 40, 0.04, 100);
+      b(root, "#24b8ce", 0, 0, -38, 95, 0.04, 20);
+      for (let j = -8; j <= 8; j++)
+        b(root, white, 4.25 + Math.cos(j) * 0.18, 0.04, 4 * j, 0.45, 0.04, 3.9);
+      b(root, "#fff5a6", 4, 5, -38, 6, 6, 1);
+    } else
+      b(
+        root,
+        snow ? "#b7d6ee" : park ? "#ffd696" : "#bb8755",
+        0,
+        0,
+        0,
+        4,
+        0.01,
+        96,
+      );
+    for (const side of [-1, 1])
+      for (let i = -8; i <= 8; i++) {
+        const z = i * 5 + side * 1.5,
+          x = side * (4.4 + Math.sin(i) * 0.6),
+          h = 3.4 + Math.cos(i * 11) * 0.85;
+        if (beach && side > 0) {
+          if (i % 2 === 0) {
+            b(root, brown, x, 1, z, 0.1, 2, 0.1);
+            for (let j = -2; j <= 2; j++)
+              b(
+                root,
+                j % 2 ? white : "#ff5257",
+                x + j * 0.53,
+                2 - Math.abs(j) * 0.14,
+                z,
+                0.55,
+                0.2,
+                2.2,
+              );
+          }
+          continue;
+        }
+        b(root, brown, x, h / 2, z, 0.46, h, 0.48);
+        if (beach) {
+          for (let a = 0; a < 6; a++) {
+            const frond = group(root, x, h, z);
+            frond.rotation.y = (a * Math.PI) / 3;
+            b(frond, "#299953", 1, 0.2, 0, 2.2, 0.28, 0.6).rotation.z = 0.22;
+            b(frond, "#68c339", 2.3, 0.12, 0, 1.2, 0.23, 0.55).rotation.z =
+              -0.55;
+          }
+        } else if (park) {
+          b(root, i % 2 ? "#ff91ad" : "#65b442", x, h, z, 2.8, 2, 2.8);
+          b(root, i % 2 ? "#ffc0ce" : "#9edb44", x, h + 1, z, 2, 1, 2);
+          for (let k = 0; k < 6; k++) {
+            b(root, green, side * 2.5, 0.2, z + k * 0.52, 0.06, 0.4, 0.06);
+            b(
+              root,
+              [yellow, white, "#ff457c"][k % 3],
+              side * 2.5,
+              0.42,
+              z + k * 0.52,
+              0.25,
+              0.24,
+              0.23,
+            );
+          }
+          if (i % 2 === 0) {
+            b(root, brown, side * 3, 0.55, z + 2, 0.85, 0.16, 2);
+            b(root, brown, side * 3.4, 0.95, z + 2, 0.15, 0.8, 2);
+            for (const j of [-0.7, 0.7])
+              b(root, dark, side * 3, 0.25, z + 2 + j, 0.47, 0.55, 0.15);
+          }
+        } else {
+          for (let j = 0; j < 4; j++) {
+            const w = 3.2 - 0.65 * j;
+            b(
+              root,
+              j % 2 ? "#23644b" : "#19835e",
+              x,
+              h - 1 + j * 0.88,
+              z,
+              w,
+              1.25,
+              w,
+            );
+            if (snow)
+              b(
+                root,
+                white,
+                x,
+                h - 0.45 + j * 0.88,
+                z,
+                w + 0.07,
+                0.4,
+                w + 0.07,
+              );
+          }
+          b(root, snow ? "#95b1d6" : "#184940", side * 12, 1, z, 8, h * 3, 6);
+          if (snow) b(root, white, side * 12, 1 + h * 1.5, z, 8, 1, 6);
+        }
+      }
+    return batchScene(root);
+  }
+  function actor(shirt: string, hair: string, skin = "#ffb675", style = 0) {
+    const g = group(s);
+    if (style === 1) {
+      b(g, shirt, 0, 2.52, 0, 1.1, 0.29, 1.05);
+      b(g, shirt, 0, 2.4, 0.54, 1.12, 0.09, 0.5);
     }
-  });
-  batch.count = count;
-  batch.castShadow = batch.receiveShadow = true;
-  s.remove(city);
-  s.add(batch);
-  function actor(shirt: string, hair: string) {
-    const g = group(s),
-      skin = "#ffb675";
+    if (style === 2)
+      for (const k of [-1, 1])
+        b(g, hair, 0.49 * k, 2.37, -0.15, 0.43, 0.47, 0.52);
+    if (style === 3) b(g, hair, 0, 1.79, -0.43, 1.08, 1.19, 0.35);
+
     b(g, shirt, 0, 1, 0, 0.79, 0.83, 0.46);
     b(g, white, 0, 1, 0.24, 0.18, 0.78, 0.02);
     b(g, skin, 0, 1.84, 0, 0.94, 0.9, 0.86);
@@ -173,13 +317,22 @@ export function town(canvas: HTMLCanvasElement) {
       b(a, shirt, 0, -0.27, 0, 0.28, 0.64, 0.45);
       b(a, skin, 0, -0.68, 0, 0.27, 0.21, 0.4);
     }
-    b(g, dark, 0, 1.65, 0.445, 0.21, 0.04, 0.03);
+    const mouth = b(g, dark, 0, 1.65, 0.445, 0.21, 0.04, 0.03);
     const head = group(g, 0, 1.45);
     for (const part of [...g.children])
       if (part !== head && part.position.y > 1.45) head.attach(part);
     return {
       g,
-      pose(action: string, t: number, u: number, travel: number) {
+      pose(
+        action: string,
+        t: number,
+        u: number,
+        travel: number,
+        speaking = false,
+      ) {
+        mouth.scale.y = speaking
+          ? 0.055 + 0.085 * Math.abs(Math.sin(t * 16) * Math.cos(t * 7))
+          : 0.04;
         const running = action === "Run",
           moving = running || action === "Walk";
         const phase = travel
@@ -227,6 +380,32 @@ export function town(canvas: HTMLCanvasElement) {
       },
     };
   }
+  const cast = new Map<string, ReturnType<typeof actor>>();
+  function person(name: string) {
+    if (!cast.has(name)) {
+      let h = 2166136261;
+      for (const ch of name)
+        h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+      const shirt = [
+        "#08a986",
+        "#e63968",
+        "#793bec",
+        "#e97814",
+        "#156ed8",
+        "#dc2740",
+        "#178597",
+        "#ffa817",
+      ][h % 8];
+      const hair = ["#39212b", "#73331f", "#302d44", "#d67529", "#592b37"][
+        (h >>> 4) % 5
+      ];
+      const skin = ["#ffb675", "#bd724c", "#f4bc96", "#96513a", "#e19a63"][
+        (h >>> 8) % 5
+      ];
+      cast.set(name, actor(shirt, hair, skin, (h >>> 16) % 4));
+    }
+    return cast.get(name)!;
+  }
   const leo = actor("#1761ed", "#482823"),
     mia = actor("#f34078", "#b84c1a");
   mia.g.position.set(1.65, 0, 8);
@@ -250,8 +429,10 @@ export function town(canvas: HTMLCanvasElement) {
   return {
     dispose() {
       cube.dispose();
-      batch.dispose();
-      batch.material.dispose();
+      sets.forEach((batch) => {
+        batch.dispose();
+        batch.material.dispose();
+      });
       mats.forEach((m) => m.dispose());
       sun.shadow.dispose();
       r.dispose();
@@ -260,42 +441,86 @@ export function town(canvas: HTMLCanvasElement) {
       const ease = u * u * (3 - 2 * u),
         motion = 0.7 * u + 0.3 * ease;
       const z = T.MathUtils.lerp(q.start, q.end, motion),
-        d = T.MathUtils.lerp(q.dog, q.to, motion);
-      leo.g.position.set(-0.85, 0, z);
-      leo.g.rotation.y =
-        q.action === "Wave" ? 0.8 : q.end < q.start ? Math.PI : 0;
-      leo.pose(q.action, t, u, z - q.start);
-      mia.pose(
-        q.focus === "Mia" || q.action === "Jump" ? "Wave" : "Idle",
-        t + 0.6,
-        u,
-        0,
+        d = T.MathUtils.lerp(q.dog ?? 0, q.to ?? 0, motion);
+      const location = q.location ?? "Town";
+      if (!sets.has(location)) sets.set(location, landscape(location));
+      sets.forEach((set, key) => (set.visible = key === location));
+      (s.background as T.Color).setHex(skies[location]);
+      (s.fog as T.FogExp2).color.setHex(
+        location === "Town" ? 0xbfe7ff : skies[location],
       );
-      const finale = z >= 5 && q.focus === "Both";
-      mia.g.rotation.y = finale ? -0.45 : -2;
-      const gait = Math.sin((d - q.dog) * 8);
-      paws.forEach((paw, i) => {
-        paw.rotation.x = (i === 0 || i === 3 ? 1 : -1) * gait * 0.7;
-        paw.position.y = 0.15 + 0.08 * Math.max(0, paw.rotation.x);
-      });
-      ears.forEach(
-        (ear, i) =>
-          (ear.rotation.z = (i ? 1 : -1) * (0.14 + 0.35 * Math.abs(gait))),
-      );
-      pup.rotation.x = 0.05 * gait;
-      pup.position.set(finale ? 0.26 : 0.68, 0.09 * Math.abs(gait), d);
-      pup.rotation.y = finale
-        ? 0
-        : q.to < q.dog
-          ? Math.PI
-          : q.to === q.dog
-            ? -0.55
-            : 0;
-      tail.rotation.z = Math.sin(t * 10) * 0.7;
-      const dog = q.focus === "Pup",
-        both = q.focus === "Both",
-        girl = q.focus === "Mia";
-      const x = dog
+      cast.forEach((model) => (model.g.visible = false));
+      leo.g.visible = mia.g.visible = pup.visible = !q.speaker;
+      let x = 0,
+        f = z,
+        y = 1.35,
+        dog = false,
+        both = false,
+        girl = false;
+      if (q.speaker) {
+        const names = [q.speaker, ...(q.guests ?? [])];
+        both = names.length > 1;
+        names.forEach((name, i) => {
+          const model = person(name),
+            lead = i === 0;
+          const offset =
+            names.length === 1
+              ? 0
+              : names.length === 2
+                ? i
+                  ? 1
+                  : -1
+                : [0, -1.62, 1.62][i];
+          model.g.visible = true;
+          model.g.position.set(offset, 0, z - (lead ? 0 : 0.68));
+          const moving = q.start !== q.end;
+          model.g.rotation.y =
+            (q.end < q.start ? Math.PI : 0) - offset * (moving ? 0.04 : 0.21);
+          model.pose(
+            lead ? q.action : moving ? "Walk" : "Idle",
+            t + i * 0.45,
+            u,
+            z - q.start,
+            lead && !!q.text.trim() && u > 0.035 && u < 0.93,
+          );
+        });
+        if (names.length === 3) y = 1.52;
+      } else {
+        leo.g.position.set(-0.85, 0, z);
+        leo.g.rotation.y =
+          q.action === "Wave" ? 0.8 : q.end < q.start ? Math.PI : 0;
+        leo.pose(q.action, t, u, z - q.start);
+        mia.pose(
+          q.focus === "Mia" || q.action === "Jump" ? "Wave" : "Idle",
+          t + 0.6,
+          u,
+          0,
+        );
+        const finale = z >= 5 && q.focus === "Both";
+        mia.g.rotation.y = finale ? -0.45 : -2;
+        const gait = Math.sin((d - q.dog) * 8);
+        paws.forEach((paw, i) => {
+          paw.rotation.x = (i === 0 || i === 3 ? 1 : -1) * gait * 0.7;
+          paw.position.y = 0.15 + 0.08 * Math.max(0, paw.rotation.x);
+        });
+        ears.forEach(
+          (ear, i) =>
+            (ear.rotation.z = (i ? 1 : -1) * (0.14 + 0.35 * Math.abs(gait))),
+        );
+        pup.rotation.x = 0.05 * gait;
+        pup.position.set(finale ? 0.26 : 0.68, 0.09 * Math.abs(gait), d);
+        pup.rotation.y = finale
+          ? 0
+          : q.to < q.dog
+            ? Math.PI
+            : q.to === q.dog
+              ? -0.55
+              : 0;
+        tail.rotation.z = Math.sin(t * 10) * 0.7;
+        ((dog = q.focus === "Pup"),
+          (both = q.focus === "Both"),
+          (girl = q.focus === "Mia"));
+        ((x = dog
           ? 0.68
           : girl
             ? 1.25
@@ -303,9 +528,10 @@ export function town(canvas: HTMLCanvasElement) {
               ? 0.8
               : both
                 ? 0
-                : -0.85,
-        f = dog ? d : girl ? 7 : both ? (z + d) / 2 : z,
-        y = dog ? 0.72 : 1.35;
+                : -0.85),
+          (f = dog ? d : girl ? 7 : both ? (z + d) / 2 : z),
+          (y = dog ? 0.72 : 1.35));
+      }
       const wide = q.camera === "Wide",
         crane = q.camera === "Crane";
       const a =
@@ -325,8 +551,28 @@ export function town(canvas: HTMLCanvasElement) {
               ? 1.3 - 0.32 * ease
               : 1.04 - 0.08 * ease;
       const dist = Math.max(
-        ((wide ? 6.4 : dog ? 3.6 : both ? 6 : 4.65) * move) / q.zoom,
-        both ? Math.abs(z - d) * 0.5 + 2.8 : 1.8,
+        ((q.guests?.length === 2
+          ? 10.6
+          : q.speaker && both
+            ? 7.4
+            : wide
+              ? 6.4
+              : dog
+                ? 3.6
+                : both
+                  ? 6
+                  : 4.65) *
+          move) /
+          q.zoom,
+        q.speaker
+          ? q.guests?.length === 2
+            ? 10.1
+            : both
+              ? 7.1
+              : 3.85
+          : both
+            ? Math.abs(z - d) * 0.5 + 2.8
+            : 1.8,
       );
       cam.fov = wide ? 66 : crane ? 55 : 49;
       cam.updateProjectionMatrix();
@@ -338,7 +584,12 @@ export function town(canvas: HTMLCanvasElement) {
             : both || girl
               ? 2.25 - 0.3 * ease
               : 0.43 - 0.13 * ease),
-        f + Math.cos(a) * dist,
+        f +
+          (q.speaker
+            ? Math.sqrt(
+                dist ** 2 - Math.min(3.12, Math.abs(Math.sin(a) * dist)) ** 2,
+              )
+            : Math.cos(a) * dist),
       );
       cam.lookAt(x, y + (q.action === "Jump" ? 0.24 : 0), f);
       r.render(s, cam);
@@ -365,6 +616,17 @@ export function town(canvas: HTMLCanvasElement) {
         ctx.beginPath();
         ctx.roundRect(20, top - 13, 500, 940 - top, 18);
         ctx.fill();
+        if (q.speaker) {
+          ctx.font = "bold 21px Arial";
+          ctx.fillStyle = "#25193d";
+          const width = Math.min(440, ctx.measureText(q.speaker).width + 40);
+          ctx.beginPath();
+          ctx.roundRect(270 - width / 2, top - 48, width, 41, 14);
+          ctx.fill();
+          ctx.fillStyle = "#dfcaff";
+          ctx.fillText(q.speaker, 270, top - 20, 410);
+          ctx.font = "bold 24px Arial";
+        }
         ctx.fillStyle = "white";
         lines
           .slice(page * 3, page * 3 + 3)

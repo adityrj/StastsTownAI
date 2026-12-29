@@ -7,7 +7,7 @@ export const minimum = (s: Shot) =>
         Math.max(
           2,
           Math.abs(s.end - s.start) / (s.action === "Run" ? 4 : 2),
-          Math.abs(s.dog - s.to) / 4,
+          Math.abs((s.dog??0) - (s.to??0)) / 4,
         )),
   );
 export function timeline(counts: number[]) {

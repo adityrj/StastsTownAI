@@ -17,10 +17,13 @@ origins = ['http://127.0.0.1:3000', 'http://localhost:3000']
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=['POST'], allow_headers=['*'], expose_headers=['X-Frames'])
 
 
+Voice = Literal["af_heart","af_bella","am_michael","af_nicole","am_puck","af_sky","am_eric","af_sarah","am_echo","af_jessica","am_liam","af_kore","am_onyx"]
+
 class Script(BaseModel):
     lines: list[Annotated[str, Field(max_length=180)]] = Field(min_length=1, max_length=60)
     minimums: list[Annotated[int, Field(ge=24, le=1440)]] | None = None
-    voice: Literal["af_heart", "am_michael", "af_bella"]
+    voice: Voice = "af_heart"
+    voices: list[Voice] | None = None
 
 
 @app.post("/narrate")
@@ -28,7 +31,10 @@ def audio(script: Script):
     minimums = script.minimums or [48]*len(script.lines)
     if len(minimums) != len(script.lines):
         raise HTTPException(422, "One minimum per scene required")
-    wav, counts = narrate(script.lines, script.voice, minimums)
+    voices = script.voices if script.voices is not None else [script.voice]*len(script.lines)
+    if len(voices) != len(script.lines):
+        raise HTTPException(422, "One voice per scene required")
+    wav, counts = narrate(script.lines, voices, minimums)
     return Response(wav, media_type="audio/wav", headers={"X-Frames":json.dumps(counts)})
 
 
@@ -60,8 +66,10 @@ def story(idea: Idea):
         "name":{"type":"string"}, "text":{"type":"string"},
         "action":{"enum":["Walk","Run","Jump","Idle","Wave"]},
         "camera":{"enum":["Wide","Orbit","Tracking","Push in","Crane","Pull back"]},
-        "focus":{"enum":["Leo","Pup","Mia","Both"]},
-        **{k:{"type":"integer","minimum":-12,"maximum":12} for k in ["start","end","dog","to"]},
+        "speaker":{"type":"string","minLength":1,"maxLength":28},
+        "guests":{"type":"array","items":{"type":"string","minLength":1,"maxLength":28},"maxItems":2},
+        "location":{"enum":["Town","Park","Beach","Snow","Forest"]},
+        **{k:{"type":"integer","minimum":-12,"maximum":12} for k in ["start","end"]},
         "zoom":{"enum":[0.85,1,1.1]}
     }}
     shot["required"] = list(shot["properties"])
@@ -70,7 +78,10 @@ def story(idea: Idea):
         "prompt":idea.prompt, "format":schema, "think":False,
         "options":{"num_ctx":6144, "num_predict":4000}})
     try:
-        return json.loads(result["response"])
+        scenes = json.loads(result["response"])
+        for scene in scenes:
+            scene["guests"] = list(dict.fromkeys(g for g in scene["guests"] if g != scene["speaker"]))
+        return scenes
     except (ValueError, KeyError) as exc:
         raise HTTPException(422, "Incomplete story. Try another model.") from exc
 

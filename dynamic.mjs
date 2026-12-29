@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const folder = mkdtempSync(join(tmpdir(), "stasts-"));
 console.log(folder);
-const sample = JSON.parse(readFileSync("app/story.json"));
+const sample = JSON.parse(readFileSync("app/legacy.json"));
 const browser = await chromium.launch({
   channel: "chrome",
   args: ["--enable-unsafe-swiftshader"],

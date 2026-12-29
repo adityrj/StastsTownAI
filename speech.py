@@ -32,14 +32,14 @@ def line(text, voice):
     return pcm
 
 
-def narrate(lines, voice, minimums):
+def narrate(lines, voices, minimums):
     buf = io.BytesIO()
     counts = []
     with lock, wave.open(buf, "wb") as wav:
         wav.setparams((1, 2, RATE, 0, "NONE", ""))
         for i, (text, minimum) in enumerate(zip(lines, minimums, strict=True)):
             try:
-                pcm = line(text.strip(), voice)
+                pcm = line(text.strip(), voices[i])
             except ValueError as exc:
                 raise HTTPException(422, f"Scene {i+1} — {exc}") from exc
             # 100ms lead, 350ms breathing room, rounded up to whole frames.

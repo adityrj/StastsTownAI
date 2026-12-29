@@ -342,3 +342,22 @@ button:disabled {
   padding: 5px;
   border-radius: 5px;
 }
+.castFields input,
+.castFields select {
+  background: #202029;
+  border: 1px solid #353541;
+  width: 100%;
+  border-radius: 7px;
+  padding: 8px;
+  font-size: 13px;
+}
+.right label {
+  margin: 14px 0 6px;
+}
+.right textarea {
+  height: 74px;
+}
+.castFields label {
+  color: #b8b5cc;
+  font-size: 12px;
+}

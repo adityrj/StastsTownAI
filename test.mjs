@@ -30,7 +30,7 @@ try {
     await p.locator(".primary").click();
     await (
       await download
-    ).saveAs(silent ? "test-silent.mp4" : "Lost Puppy.mp4");
+    ).saveAs(silent ? "test-silent.mp4" : "Sunrise Race.mp4");
   }
 } finally {
   await browser.close();

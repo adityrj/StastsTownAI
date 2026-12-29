@@ -1,0 +1,74 @@
+[
+  {
+    "name": "Morning stroll",
+    "text": "Leo set off for the bakery on a sunny morning.",
+    "action": "Walk",
+    "camera": "Tracking",
+    "start": -10,
+    "end": -5,
+    "dog": 2,
+    "to": 2,
+    "focus": "Leo",
+    "zoom": 1
+  },
+  {
+    "name": "A little bark",
+    "text": "A puppy was calling from outside the café.",
+    "action": "Idle",
+    "camera": "Push in",
+    "start": -5,
+    "end": -5,
+    "dog": 2,
+    "to": 2,
+    "focus": "Pup",
+    "zoom": 1.2
+  },
+  {
+    "name": "Making friends",
+    "text": "Leo waved. The little dog came running.",
+    "action": "Wave",
+    "camera": "Wide",
+    "start": -5,
+    "end": -5,
+    "dog": 2,
+    "to": -4,
+    "focus": "Both",
+    "zoom": 1
+  },
+  {
+    "name": "Follow me",
+    "text": "The puppy led him down Main Street.",
+    "action": "Run",
+    "camera": "Tracking",
+    "start": -5,
+    "end": 5,
+    "dog": -4,
+    "to": 6,
+    "focus": "Both",
+    "zoom": 0.85
+  },
+  {
+    "name": "Back home",
+    "text": "Mia spotted her missing pup.",
+    "action": "Idle",
+    "camera": "Orbit",
+    "start": 5,
+    "end": 5,
+    "dog": 6,
+    "to": 8,
+    "focus": "Mia",
+    "zoom": 0.83
+  },
+  {
+    "name": "Happy tails",
+    "text": "Mia waved and Leo jumped for joy. Everyone was home.",
+    "action": "Jump",
+    "camera": "Wide",
+    "start": 5,
+    "end": 5,
+    "dog": 8,
+    "to": 8,
+    "focus": "Both",
+    "zoom": 1.1
+  }
+]

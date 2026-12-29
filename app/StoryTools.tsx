@@ -56,7 +56,7 @@ export default function StoryTools({ edit }: { edit: (s: string) => void }) {
     <>
       <input
         className="idea"
-        placeholder="Story idea, e.g. Leo races a puppy home"
+        placeholder="Story idea, e.g. two friends race to the shore"
         value={idea}
         maxLength={500}
         onChange={(e) => write(e.target.value)}

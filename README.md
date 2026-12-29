@@ -4,7 +4,7 @@ Local 9:16 animation editor for Chrome with WebGL 2. Initial installation needs 
 
 ![StastsTownAi studio](studio.png)
 
-[Watch the narrated example](Lost%20Puppy.mp4) · [Story prompt](story-prompt.txt)
+[Watch the narrated example](Sunrise%20Race.mp4) · [Story prompt](story-prompt.txt)
 
 ## Run after installation
 
@@ -33,8 +33,18 @@ On Windows create the environment with py -3.12 -m venv .speech and use .speech\
 1. Open Story JSON and enter an idea. Copy prompt includes that idea and a sample scene. The same format is in story-prompt.txt. StastsTownAi does not send ideas to external services.
 2. Paste the prompt into your preferred LLM. Replace all the JSON in StastsTownAi with the response. Markdown JSON fences are accepted. Alternatively, choose Use Ollama, select a local model and Generate.
 3. Review and apply. Save a copy of existing JSON before replacing it. Browser storage holds one current project. Reset restores the selected sample scene.
-4. Select Heart, Bella or Michael. Play generates a 24 kHz narration track. Silent skips synthesis. Narration is measured automatically after edits. Blank text leaves one scene silent. Scrubbing pauses playback. Press play to resume at the selected time.
+4. Select Cast voices. The app automatically generates a 24 kHz speech track. Silent skips synthesis. Narration is measured automatically after edits. Blank text leaves one scene silent. Scrubbing pauses playback. Press play to resume at the selected time.
 5. Export MP4 renders the current timeline at 24 fps. Keep the tab open until the download finishes.
+
+## Cast and locations
+
+Open **Story JSON → Load example → Apply story** to try Sunrise Race. Applying replaces the current project. Copy your existing JSON first if you want to keep it.
+
+- Enter the speaker's name in Scene settings. Press Enter or click away to commit. This changes the current scene. Names are case sensitive. A recurring name produces the same blocky human, with appearance derived from the name.
+- Choose a voice for the speaker. Changing a voice updates all lines spoken by that character. Up to 12 speakers receive distinct English Kokoro voices automatically. In JSON, omit voice for automatic casting or use one consistent, unique ID per speaker from [the prompt](story-prompt.txt).
+- Guests are zero to two additional visible characters. Separate their names with commas in the editor or use a JSON array. They accompany the lead. Give each dialogue turn its own scene. Mouth movement is procedural.
+- Choose Town, Park, Forest, Snow or Beach. Sets are generated locally and reused between scenes. The editor does not create arbitrary scenery or custom objects from text.
+- [Phase 3 JSON](app/legacy.json) still renders the previous town cast and uses the narrator selector. Customize cast switches a legacy scene to a named speaker.
 
 ## Timing and animation
 
@@ -42,8 +52,8 @@ On Windows create the environment with py -3.12 -m venv .speech and use .speech\
 - The sample in app/story.json has six scenes. Each text field is both caption and speech, up to 180 characters. Long captions page through three lines at a time.
 - Every scene gets a minimum based on movement and a two-second floor. The optional duration field overrides this minimum in seconds (1–60). Speech always gets enough time, with a 100 ms lead and at least 350 ms at the end. Silent mode estimates reading time from word count.
 - Timeline estimates are marked with ~ until Kokoro finishes. Each 24 fps frame is exactly 1,000 audio samples at 24 kHz. Preview follows the audio clock. Export uses the same WAV and frame schedule.
-- start and end move Leo along the road. dog and to move the puppy. Positions range from -25 to 25. Mia stands near 8.
-- focus follows Leo, Pup, Both or Mia. action selects Walk, Run, Wave, Idle or Jump. Camera presets are Tracking, Push in, Pull back, Orbit, Crane and Wide. Zoom ranges from 0.7 to 1.5.
+- start and end move the cast along the path. Positions range from -25 to 25.
+- The camera follows the cast. The action field selects Walk, Run, Wave, Idle or Jump. Camera presets are Tracking, Push in, Pull back, Orbit, Crane and Wide. Zoom ranges from 0.7 to 1.5.
 - The browser collects compressed JPEG frames before upload. Long exports can use substantial memory and temporary disk space. The local encoder accepts up to 3 GB of frames and 240 MB of audio. Output is 540×960 H.264 with optional mono AAC.
 - The editor uses local storage for one project. Reset restores the corresponding sample scene, cycling after scene six.
 
@@ -52,9 +62,10 @@ On Windows create the environment with py -3.12 -m venv .speech and use .speech\
 Run npm run build and npx tsc --noEmit. With both servers running and Chrome installed:
 
     node editing.mjs
+    node cast.mjs
     node test.mjs
     .speech/bin/python verify_audio.py
     node dynamic.mjs
     node generate.mjs
 
-The sample test replaces studio.png and Lost Puppy.mp4. The audio test checks frame counts and waveform alignment. The dynamic test exports one and nine scenes to a temporary folder. Pass a video path and its matching JSON path to verify_audio.py to check those exports. The generation test requires a running Ollama model and copies the example prompt to the clipboard.
+The sample test replaces studio.png and Sunrise Race.mp4. The audio test checks frame counts and waveform alignment. The dynamic test exports one and nine scenes to a temporary folder. Pass a video path and its matching JSON path to verify_audio.py to check those exports. The generation test requires a running Ollama model and copies the example prompt to the clipboard.

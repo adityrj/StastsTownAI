@@ -9,7 +9,7 @@ try {
   await p.goto("http://127.0.0.1:3000");
   await p.waitForFunction(() => localStorage.town1);
   await p.locator(".shot").last().click();
-  await p.locator("aside select").first().selectOption("Wave");
+  await p.getByLabel("Action", { exact: true }).selectOption("Wave");
   await p.locator("aside select").last().selectOption("Orbit");
   await p.locator(".outlineBtn").click();
   const edit = p.locator("article textarea");

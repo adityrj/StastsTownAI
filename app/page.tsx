@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import StoryTools, { api } from "./StoryTools";
 import { fps, minimum, timeline } from "./timing";
+import { castStory, validCast, places, voices, voiceName } from "./cast";
+import legacy from "./legacy.json";
 import sample from "./story.json";
 import { town, actions, cameras, Shot } from "./town";
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -52,6 +54,7 @@ export default function Studio() {
   const key = JSON.stringify({
     lines: shots.map((s) => s.text),
     minimums: shots.map(minimum),
+    voices: shots.map((s) => (s.speaker ? s.voice : voice)),
     voice,
   });
   const sound = voice && track?.key === key ? track.blob : null;
@@ -134,6 +137,24 @@ export default function Studio() {
       );
     } finally {
       status("");
+    }
+  }
+  function recast(changes: Partial<Shot>, globalVoice = false) {
+    play(false);
+    try {
+      const next = shots.map((shot, i) =>
+        i === index || (globalVoice && shot.speaker === q.speaker)
+          ? { ...shot, ...changes }
+          : shot,
+      );
+      if (!validCast(next[index]))
+        throw Error(
+          "Enter one speaker and up to two other names, each 1–28 characters.",
+        );
+      set(castStory(next));
+      warn("");
+    } catch (e) {
+      warn((e as Error).message);
     }
   }
   function change(p: Partial<Shot>) {
@@ -240,7 +261,7 @@ export default function Studio() {
       a.href = URL.createObjectURL(await res.blob());
       a.download =
         shots[0].name === sample[0].name
-          ? "Lost Puppy.mp4"
+          ? "Sunrise Race.mp4"
           : "StastsTownAi.mp4";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
@@ -275,24 +296,28 @@ export default function Studio() {
                 s.duration > 60)) ||
             !actions.includes(s.action) ||
             !cameras.includes(s.camera) ||
-            !["Leo", "Mia", "Both", "Pup"].includes(s.focus) ||
+            ("speaker" in s
+              ? !validCast(s)
+              : !["Leo", "Mia", "Both", "Pup"].includes(s.focus) ||
+                (s.location !== undefined && !places.includes(s.location))) ||
             ![s.name, s.text].every((v) => typeof v === "string") ||
-            ![s.start, s.end, s.dog, s.to].every(
-              (v) => Number.isFinite(v) && Math.abs(v) <= 25,
-            ) ||
+            !(
+              s.speaker ? [s.start, s.end] : [s.start, s.end, s.dog, s.to]
+            ).every((v) => Number.isFinite(v) && Math.abs(v) <= 25) ||
             typeof s.zoom !== "number" ||
             s.zoom < 0.7 ||
             s.zoom > 1.5,
         )
       )
         throw Error();
-      set(list);
+      set(castStory(list));
       locate(0);
       warn("");
       edit(null);
-    } catch {
+    } catch (e) {
       alert(
-        "Use 1–60 scenes (optional duration 1–60 seconds) with the sample fields, captions under 181 characters, positions ±25 and zoom 0.7–1.5.",
+        (e instanceof Error && e.message) ||
+          "Use 1–60 scenes (optional duration 1–60 seconds) with the sample fields, captions under 181 characters, positions ±25 and zoom 0.7–1.5.",
       );
     }
   }
@@ -305,7 +330,7 @@ export default function Studio() {
         </b>
         <span className="divider" />{" "}
         <strong className="truncate max-w-32">
-          {shots[0].name === sample[0].name ? "Lost Puppy" : shots[0].name}
+          {shots[0].name === sample[0].name ? "Sunrise Race" : shots[0].name}
         </strong>
         <small className="ml-3 flex items-center gap-2">
           <i /> Local project
@@ -330,9 +355,15 @@ export default function Studio() {
             warn("");
           }}
         >
-          <option value="af_heart">Kokoro · Heart</option>
-          <option value="af_bella">Kokoro · Bella</option>
-          <option value="am_michael">Kokoro · Michael</option>
+          {shots.every((s) => s.speaker) ? (
+            <option value={voice || "af_heart"}>Cast voices</option>
+          ) : (
+            <>
+              <option value="af_heart">Narrator · Heart</option>
+              <option value="af_bella">Narrator · Bella</option>
+              <option value="am_michael">Narrator · Michael</option>
+            </>
+          )}
           <option value="">Silent</option>
         </select>
         <button className="primary" disabled={pending} onClick={render}>
@@ -387,6 +418,7 @@ export default function Studio() {
               <div className="truncate">
                 {s.name}
                 <small className="block mt-1">
+                  {s.speaker ? s.speaker + " · " : ""}
                   {(plan.counts[i] / fps).toFixed(1)}s
                 </small>
               </div>
@@ -457,10 +489,17 @@ export default function Studio() {
               className="ml-auto"
               title="Reset scene"
               onClick={() =>
-                change({
-                  ...sample[index % sample.length],
-                  duration: undefined,
-                })
+                q.speaker
+                  ? recast({
+                      ...sample[index % sample.length],
+                      voice: undefined,
+                      duration: undefined,
+                    })
+                  : change({
+                      ...legacy[index % legacy.length],
+                      location: undefined,
+                      duration: undefined,
+                    })
               }
             >
               <RotateCcw />
@@ -472,6 +511,113 @@ export default function Studio() {
             value={q.name}
             onChange={(e) => change({ name: e.target.value })}
           />
+          <div
+            className="castFields"
+            key={JSON.stringify([index, q.speaker, q.guests])}
+          >
+            <label>Location</label>
+            <select
+              aria-label="Location"
+              value={q.location ?? "Town"}
+              onChange={(e) => change({ location: e.target.value })}
+            >
+              {places.map((place) => (
+                <option key={place}>{place}</option>
+              ))}
+            </select>
+            {q.speaker ? (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label>Speaker</label>
+                    <input
+                      aria-label="Speaker"
+                      list="castNames"
+                      maxLength={28}
+                      defaultValue={q.speaker}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                      }}
+                      onBlur={(e) => {
+                        const speaker = e.target.value.trim();
+                        e.target.value = q.speaker;
+                        if (speaker !== q.speaker)
+                          recast({
+                            speaker,
+                            voice: undefined,
+                            guests: q.guests?.filter((n) => n !== speaker),
+                          });
+                      }}
+                    />
+                    <datalist id="castNames">
+                      {Array.from(
+                        new Set(
+                          shots.flatMap((s) =>
+                            s.speaker ? [s.speaker, ...(s.guests ?? [])] : [],
+                          ),
+                        ),
+                      ).map((n) => (
+                        <option key={n} value={n} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label>Voice</label>
+                    <select
+                      aria-label="Character voice"
+                      value={q.voice}
+                      onChange={(e) => recast({ voice: e.target.value }, true)}
+                    >
+                      {voices.map((v) => (
+                        <option
+                          disabled={shots.some(
+                            (s) => s.speaker !== q.speaker && s.voice === v,
+                          )}
+                          value={v}
+                          key={v}
+                        >
+                          {voiceName(v)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <label>Guests · up to two</label>
+                <input
+                  aria-label="Guests"
+                  placeholder="Names separated by commas"
+                  defaultValue={q.guests?.join(", ")}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                  onBlur={(e) => {
+                    const guests = e.target.value
+                      .split(",")
+                      .map((n) => n.trim())
+                      .filter(Boolean);
+                    e.target.value = q.guests?.join(", ") ?? "";
+                    recast({ guests });
+                  }}
+                />
+              </>
+            ) : (
+              <button
+                className="purple mt-4"
+                onClick={() =>
+                  recast({
+                    speaker: "Alex",
+                    guests: [],
+                    location: q.location ?? "Town",
+                    focus: undefined,
+                    dog: undefined,
+                    to: undefined,
+                  })
+                }
+              >
+                Customize cast
+              </button>
+            )}
+          </div>
           <label>
             <AlignLeft />
             Caption & narration
@@ -503,9 +649,10 @@ export default function Studio() {
           </label>
           <label>
             <PersonStanding />
-            Leo’s action
+            {q.speaker ?? "Leo"}’s action
           </label>
           <select
+            aria-label="Action"
             value={q.action}
             onChange={(e) => change({ action: e.target.value })}
           >
@@ -603,7 +750,15 @@ export default function Studio() {
       {json !== null && (
         <div className="modal">
           <article>
-            <h2>Story JSON · Auto timing</h2>
+            <h2>
+              Story JSON · Auto timing
+              <button
+                className="ml-auto purple"
+                onClick={() => edit(JSON.stringify(sample, null, 2))}
+              >
+                Load example
+              </button>
+            </h2>
             <StoryTools edit={edit} />
             <textarea value={json} onChange={(e) => edit(e.target.value)} />
             <div className="flex justify-end gap-5 mt-4">

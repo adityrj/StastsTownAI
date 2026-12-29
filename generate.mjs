@@ -11,12 +11,12 @@ try {
   await p.goto("http://127.0.0.1:3000");
   await p.waitForFunction(() => localStorage.town1);
   await p.getByText("Story JSON", { exact: true }).click();
-  await p.locator(".idea").fill("Leo races a puppy home to Mia");
+  await p.locator(".idea").fill("Ava and Max race from a forest to the beach");
   await p.getByText("Copy prompt").click();
   await p.getByText(/Prompt copied/).waitFor();
   assert.match(
     await p.evaluate(() => navigator.clipboard.readText()),
-    /races a puppy/,
+    /Ava and Max/,
   );
   await p.getByText("Use Ollama", { exact: false }).click();
   await p.getByText("Generate", { exact: true }).click();
