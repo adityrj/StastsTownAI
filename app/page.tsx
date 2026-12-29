@@ -1,4 +1,5 @@
 "use client";
+import { movement } from "./movement";
 import { ensemble, validateParallel, available } from "./ensemble";
 import Parallel from "./Parallel";
 import { schedule, mix } from "./dialogue";
@@ -292,6 +293,7 @@ export default function Studio() {
       live,
       (frame - action.start) / fps,
       tasks,
+      scenes[i].speaker ? movement(scenes[i], slots, frame) : undefined,
     );
     if (
       i &&
@@ -326,14 +328,22 @@ export default function Studio() {
         scratch.height = 960;
       }
       scratch.getContext("2d")!.drawImage(base, 0, 0);
+      const incoming = ensemble(next, turns[i + 1].slots, 0);
       world.current.draw(
-        next,
+        incoming.shot,
         0,
         t + left,
         0,
         0,
         plan.counts[i + 1] / fps,
         false,
+        undefined,
+        0,
+        undefined,
+        undefined,
+        0,
+        incoming.tasks,
+        next.speaker ? movement(next, turns[i + 1].slots, 0) : undefined,
       );
       ctx.save();
       ctx.globalAlpha = 1 - mix * mix * (3 - 2 * mix);

@@ -82,6 +82,27 @@ export default function Parallel({
                   <option key={m}>{m}</option>
                 ))}
               </select>
+              {["Walk", "Run"].includes(task?.action) && (
+                <label>
+                  Travel
+                  <input
+                    type="number"
+                    aria-label={actor + " travel"}
+                    min={-4}
+                    max={4}
+                    step={0.2}
+                    value={task.distance ?? (task.action === "Run" ? 3 : 1.8)}
+                    onChange={(e) =>
+                      save({
+                        distance: Math.min(
+                          4,
+                          Math.max(-4, Number(e.target.value)),
+                        ),
+                      })
+                    }
+                  />
+                </label>
+              )}
               {task?.target && (
                 <select
                   aria-label={actor + " partner"}

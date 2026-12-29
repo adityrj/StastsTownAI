@@ -89,7 +89,7 @@ def story(idea: Idea):
     parallel = {"type":"array","maxItems":5,"items":{
         "type":"object","required":["actor","action","interaction","prop"],
         "properties":{"actor":{"type":"string"},"action":shot["properties"]["action"],
-                      "target":{"type":"string"},"interaction":shot["properties"]["interaction"],"prop":shot["properties"]["prop"]}}}
+                      "distance":{"enum":[-3,-2,-1,1,2,3]},"target":{"type":"string"},"interaction":shot["properties"]["interaction"],"prop":shot["properties"]["prop"]}}}
     for turn in (shot,reply):
         turn["properties"]["parallel"] = parallel
     schema = {"type":"array","items":shot,"minItems":1,"maxItems":16}

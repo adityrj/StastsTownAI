@@ -2,6 +2,7 @@ import type { Shot, Reply } from "./town";
 import type { Slot } from "./dialogue";
 export type Task = {
   actor: string;
+  distance?: number;
   target?: string;
   action: string;
   interaction?: string;
@@ -35,6 +36,11 @@ export function validateParallel(scene: Shot, line: Shot | Reply) {
       (!free.delete(task.target) || task.action !== "Idle")
     )
       throw Error("Each pair needs two free actors and Idle.");
+    if (
+      task.distance !== undefined &&
+      (!Number.isFinite(task.distance) || Math.abs(task.distance) > 4)
+    )
+      throw Error("Travel distance must be between -4 and 4.");
     if (task.target && !paired(task.interaction))
       throw Error("Only paired interactions take a target.");
     if (task.interaction === "Pick up" && task.action !== "Idle")
