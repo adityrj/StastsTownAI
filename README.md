@@ -42,9 +42,15 @@ Open **Story JSON → Load example → Apply story** to try Lucky Catch. Applyin
 
 - Enter the speaker's name in Scene settings. Press Enter or click away to commit. This changes the current scene. Names are case sensitive. A recurring name produces the same blocky human, with appearance derived from the name.
 - Choose a voice for the speaker. Changing a voice updates all lines spoken by that character. Up to 12 speakers receive distinct English Kokoro voices automatically. In JSON, omit voice for automatic casting or use one consistent, unique ID per speaker from [the prompt](story-prompt.txt).
-- Guests are zero to two additional visible characters. Separate their names with commas in the editor or use a JSON array. They accompany the lead. Use Add reply below the opening caption for up to seven more turns per scene. Each turn selects a visible character, expression, text and gesture (Auto, Nod or Shake). Voices follow the character. Replies play sequentially while the scene camera continues. The opening speaker performs the object interaction. Listeners turn, nod and react to the current speaker.
+- Guests are zero to two additional visible characters. Separate their names with commas in the editor or use a JSON array. They accompany the lead. Use Add reply below the opening caption for up to seven more turns per scene. Each turn selects a visible character, expression, text and gesture (Auto, Nod or Shake). Voices follow the character. Each reply can trigger a separate interaction during the same camera shot. Choose a different visible character as partner. A new action takes over from the previous one. Listeners turn, nod and react to the current speaker.
 - Choose Town, Park, Forest, Snow or Beach. Sets are generated locally and reused between scenes. The editor does not create arbitrary scenery or custom objects from text.
 - [Phase 3 JSON](app/legacy.json) still renders the previous town cast and uses the narrator selector. Customize cast switches a legacy scene to a named speaker.
+
+## Dialogue timing
+
+Select a reply and choose Pause, Overlap or Interrupt. The optional delay is in seconds (0–5). Pause waits after the last line. Auto allows about 0.58 seconds after questions or ellipses and 0.45 seconds otherwise. Overlap and Interrupt start early relative to the preceding padded clip, defaulting to 0.65 seconds before the estimated speech end. Overlap preserves other voices. Interrupt fades out earlier voices. A speaker cannot talk over their own previous line. Timing is rounded to 24 fps and very early entries are clamped.
+
+Each voice uses its own phoneme and energy track. The newest line appears below the scene, with overlapping captions above. The sample demonstrates a cut-in, a pause, overlapping speech and a book transfer during a reply.
 
 ## Expressions, objects and partners
 
@@ -66,7 +72,7 @@ Choose the incoming transition in Scene settings. Dissolve blends through the pr
 
 - Paste 1–60 scenes or use Add and Remove scene. The local Ollama generator supports 1–16 scenes per draft. Review its output as smaller models may describe actions or props the town does not have.
 - The sample in app/story.json has six scenes. Each text field is both caption and speech, up to 180 characters. Long captions page through three lines at a time.
-- The opening line gets a minimum based on movement and a two-second floor. The optional duration field overrides this opening minimum in seconds (1–60). Each reply adds its spoken duration with padding and a one-second minimum. Speech always gets enough time, with a 100 ms lead and at least 350 ms at the end. Silent mode estimates reading time from word count.
+- The opening line gets a minimum based on movement and a two-second floor. The optional duration field overrides this opening minimum in seconds (1–60). Each reply starts with a one-second minimum source clip. The mixer schedules the clips together, so overlaps and interruptions can shorten the scene. Silent mode estimates reading time from word count.
 - Timeline estimates are marked with ~ until Kokoro finishes. Each 24 fps frame is exactly 1,000 audio samples at 24 kHz. Preview follows the audio clock. Export uses the same WAV and frame schedule.
 - start and end move the cast along the path. Positions range from -25 to 25.
 - The camera follows the cast. The action field selects Walk, Run, Wave, Idle or Jump. Camera presets are Tracking, Push in, Pull back, Orbit, Crane and Wide. Zoom ranges from 0.7 to 1.5.
@@ -80,6 +86,7 @@ Run npm run build and npx tsc --noEmit. With both servers running and Chrome ins
     node editing.mjs
     node cast.mjs
     node dialogue.mjs
+    node mixing.mjs
     node continuity.mjs
     node performance.mjs
     node interactions.mjs

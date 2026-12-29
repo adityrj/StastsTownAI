@@ -6,7 +6,7 @@ export function continuity(shots: Shot[]) {
   const owners = new Map<string, string>(),
     positions = new Map<string, { place: string; z: number; x: number }>();
   return shots.map((q) => {
-    if (!q.speaker) return q;
+    if (!q.speaker) return { ...q, beats: [] };
     const names = [q.speaker, ...(q.guests ?? [])],
       previous = positions.get(q.speaker);
     if (q.reset) {
@@ -54,7 +54,35 @@ export function continuity(shots: Shot[]) {
     const carried = Array.from(owners).filter(
       ([prop, name]) => prop !== active && names.includes(name),
     );
-    return { ...q, start, end, mirror, lanes, carried };
+    const beats = [];
+    for (const [index, r] of (q.replies ?? []).entries()) {
+      if (!r.interaction || r.interaction === "None") continue;
+      const guests = names.filter((n) => n !== r.speaker);
+      const target = r.target ?? guests[0];
+      const prop = r.interaction === "High five" ? undefined : r.prop;
+      if (prop)
+        owners.set(
+          prop,
+          ["Give", "Toss"].includes(r.interaction) ? target : r.speaker,
+        );
+      beats.push({
+        index: index + 1,
+        patch: {
+          speaker: r.speaker,
+          guests,
+          interaction: r.interaction,
+          prop,
+          target,
+          mirror:
+            names.length === 2 &&
+            lanes.indexOf(r.speaker) > lanes.indexOf(target),
+          carried: Array.from(owners).filter(
+            ([p, n]) => p !== prop && names.includes(n),
+          ),
+        },
+      });
+    }
+    return { ...q, start, end, mirror, lanes, carried, beats };
   });
 }
 export function phonemes(

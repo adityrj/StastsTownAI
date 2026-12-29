@@ -81,6 +81,9 @@ def story(idea: Idea):
         **{k:{"type":"integer","minimum":-12,"maximum":12} for k in ["start","end"]},
         "zoom":{"enum":[0.85,1,1.1]}
     }}
+    reply = shot["properties"]["replies"]["items"]
+    reply["properties"].update(timing={"enum":["Pause","Interrupt","Overlap"]}, delay={"enum":[0.4,0.6,0.9]},interaction=shot["properties"]["interaction"],prop=shot["properties"]["prop"])
+    reply["required"] += ["timing","delay","interaction","prop"]
     shot["required"] = list(shot["properties"])
     schema = {"type":"array","items":shot,"minItems":1,"maxItems":16}
     result = ollama("generate", {"model":idea.model, "stream":False,
@@ -106,6 +109,18 @@ def story(idea: Idea):
                 scene.pop("prop",None)
             elif scene["prop"] == "None":
                 scene["prop"] = "Ball"
+            for r in scene.get("replies",[]):
+                mode = r.get("interaction","None")
+                others=[n for n in [scene["speaker"],*scene["guests"]] if n!=r["speaker"]]
+                if mode in ("Give","High five","Toss"):
+                    if not others:
+                        r["interaction"]="None"
+                        continue
+                    r["target"]=others[0]
+                if mode not in ("Hold","None"):
+                    scene.update(action="Idle",end=scene["start"])
+                if mode not in ("None","High five") and r.get("prop","None")=="None":
+                    r["prop"]="Ball"
         return scenes
     except (ValueError, KeyError) as exc:
         raise HTTPException(422, "Incomplete story. Try another model.") from exc

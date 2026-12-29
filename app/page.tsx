@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { schedule, mix } from "./dialogue";
+import { useMemo, useEffect, useRef, useState } from "react";
 import {
   Box,
   Download,
@@ -56,7 +57,7 @@ export default function Studio() {
   const player = useRef<HTMLAudioElement | null>(null);
   const [track, saveTrack] = useState<{
     key: string;
-    blob: Blob;
+    raw: ArrayBuffer;
     counts: number[];
     mouth: ReturnType<typeof mouthFrames>;
   } | null>(null);
@@ -74,9 +75,9 @@ export default function Studio() {
     voices: lines.map((s) => (s.speaker ? s.voice : voice)),
     voice,
   });
-  const sound = voice && track?.key === key ? track.blob : null;
-  const pending = !!voice && !sound;
-  const sizes = sound
+  const synced = voice && track?.key === key;
+  const pending = !!voice && !synced;
+  const sizes = synced
     ? track!.counts
     : lines.map((s, i) =>
         Math.max(
@@ -84,12 +85,11 @@ export default function Studio() {
           Math.ceil(fps * (s.text.trim().split(/\s+/).length * 0.4 + 0.45)),
         ),
       );
-  let cursor = 0;
-  const turns = groups.map((g) => {
-    const first = cursor;
-    cursor += g.length;
-    return timeline(sizes.slice(first, cursor));
-  });
+  const turns = schedule(groups, sizes);
+  const sound = useMemo(
+    () => (synced ? mix(track.raw, turns) : null),
+    [synced, track, shots],
+  );
   const plan = timeline(turns.map((t) => t.frames));
   const { total } = plan,
     time = plan.seconds(position);
@@ -115,13 +115,13 @@ export default function Studio() {
         const data = await response.arrayBuffer();
         const end = 4 + new DataView(data).getUint32(0, true);
         const cues = JSON.parse(new TextDecoder().decode(data.slice(4, end)));
-        const blob = new Blob([data.slice(end)], { type: "audio/wav" });
+        const raw = data.slice(end);
         const mouth = mouthFrames(
-          await blob.arrayBuffer(),
+          raw,
           counts.reduce((a: number, b: number) => a + b, 0),
         );
         phonemes(cues, counts, mouth);
-        if (!controller.signal.aborted) saveTrack({ key, blob, counts, mouth });
+        if (!controller.signal.aborted) saveTrack({ key, raw, counts, mouth });
       } catch (e) {
         if (!controller.signal.aborted) {
           fail(key);
@@ -209,6 +209,24 @@ export default function Studio() {
         else if (!edited.guests.includes(edited.target))
           edited.target = edited.guests[0];
       }
+      if (!globalVoice && edited.replies)
+        edited.replies = edited.replies.map((r) => {
+          if (!needsPartner(r.interaction)) return r;
+          const others = [edited.speaker, ...(edited.guests ?? [])].filter(
+            (v) => v !== r.speaker,
+          );
+          if (!others.length)
+            return {
+              ...r,
+              interaction: "None",
+              target: undefined,
+              prop: undefined,
+            };
+          return {
+            ...r,
+            target: others.includes(r.target) ? r.target : others[0],
+          };
+        });
       checkPerformance(edited);
       set(castStory(next));
       warn("");
@@ -225,21 +243,37 @@ export default function Studio() {
   function draw(t: number) {
     const pos = plan.at(t),
       i = Math.min(shots.length - 1, Math.floor(pos));
-    const frame = Math.floor(t * fps + 1e-6),
-      mouth = sound ? track?.mouth : null;
-    const turn = turns[i].at((pos - i) * turns[i].total),
-      n = Math.min(Math.floor(turn), groups[i].length - 1);
+    const frame = Math.max(0, Math.floor((pos - i) * plan.counts[i] + 1e-6));
+    const slots = turns[i].slots,
+      started = slots.filter((v) => v.start <= frame);
+    const active = started.filter((v) => frame < v.end),
+      current = active.at(-1) ?? started.at(-1);
+    const live = new Map();
+    for (const v of active) {
+      const j = v.source + frame - v.start;
+      live.set(v.line.speaker, {
+        line: v.line,
+        jaw: sound ? track.mouth.open[j] : 0,
+        width: sound ? track.mouth.width[j] : 0,
+      });
+    }
+    const scene = scenes[i],
+      beat = scene.beats?.filter((b) => b.index < started.length).at(-1);
+    const action = slots[beat?.index ?? 0],
+      line = active.length ? current.line : { ...current.line, text: "" };
     world.current?.draw(
-      scenes[i],
+      beat ? { ...scene, ...beat.patch } : scene,
       pos - i,
       t,
-      mouth?.open[frame] ?? 0,
-      mouth?.width[frame] ?? 0,
+      0,
+      0,
       plan.counts[i] / fps,
       true,
-      groups[i][n],
-      turn - n,
-      turns[i].counts[0] / fps,
+      line,
+      Math.min(1, (frame - current.start) / (current.end - current.start)),
+      (action.end - action.start) / fps,
+      live,
+      (frame - action.start) / fps,
     );
     if (
       i &&
@@ -464,6 +498,26 @@ export default function Studio() {
             "Use up to seven replies from characters in this scene, each under 181 characters.",
           );
       }
+      for (const s of list)
+        for (const r of s.replies ?? []) {
+          if (
+            !["Pause", "Overlap", "Interrupt"].includes(r.timing ?? "Pause") ||
+            (r.delay !== undefined &&
+              (!Number.isFinite(r.delay) || r.delay < 0 || r.delay > 5))
+          )
+            throw Error(
+              "Use Pause, Overlap or Interrupt with delay 0–5 seconds.",
+            );
+          checkPerformance({
+            ...s,
+            interaction: r.interaction ?? "None",
+            target: r.target,
+            prop: r.prop,
+            guests: [s.speaker, ...(s.guests ?? [])].filter(
+              (n) => n !== r.speaker,
+            ),
+          });
+        }
       set(castStory(list));
       locate(0);
       warn("");
@@ -931,6 +985,88 @@ export default function Studio() {
                         <option key={n}>{n}</option>
                       ))}
                     </select>
+                    <label>Timing · seconds</label>
+                    <div className="grid grid-cols-2 gap-1">
+                      <select
+                        aria-label="Reply timing"
+                        value={r.timing ?? "Pause"}
+                        onChange={(e) => update({ timing: e.target.value })}
+                      >
+                        {["Pause", "Overlap", "Interrupt"].map((v) => (
+                          <option key={v}>{v}</option>
+                        ))}
+                      </select>
+                      <input
+                        aria-label="Delay seconds"
+                        type="number"
+                        step=".05"
+                        min="0"
+                        max="5"
+                        placeholder="Auto"
+                        value={r.delay ?? ""}
+                        onChange={(e) =>
+                          update({
+                            delay:
+                              e.target.value === ""
+                                ? undefined
+                                : Math.max(0, Math.min(5, +e.target.value)),
+                          })
+                        }
+                      />
+                    </div>
+                    <label>Reply interaction</label>
+                    <select
+                      aria-label="Reply interaction"
+                      value={r.interaction ?? "None"}
+                      onChange={(e) =>
+                        update({
+                          interaction: e.target.value,
+                          prop: needsProp(e.target.value) ? "Ball" : undefined,
+                          target: needsPartner(e.target.value)
+                            ? [q.speaker, ...(q.guests ?? [])].find(
+                                (v) => v !== r.speaker,
+                              )
+                            : undefined,
+                        })
+                      }
+                    >
+                      {interactions.map((v) => (
+                        <option
+                          key={v}
+                          disabled={
+                            v !== "None" &&
+                            v !== "Hold" &&
+                            (q.action !== "Idle" || q.start !== q.end)
+                          }
+                        >
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                    {needsProp(r.interaction) && (
+                      <select
+                        aria-label="Reply object"
+                        value={r.prop}
+                        onChange={(e) => update({ prop: e.target.value })}
+                      >
+                        {props.map((v) => (
+                          <option key={v}>{v}</option>
+                        ))}
+                      </select>
+                    )}
+                    {needsPartner(r.interaction) && (
+                      <select
+                        aria-label="Reply partner"
+                        value={r.target}
+                        onChange={(e) => update({ target: e.target.value })}
+                      >
+                        {[q.speaker, ...(q.guests ?? [])]
+                          .filter((v) => v !== r.speaker)
+                          .map((v) => (
+                            <option key={v}>{v}</option>
+                          ))}
+                      </select>
+                    )}
                   </div>
                 );
               })}
@@ -1006,6 +1142,18 @@ export default function Studio() {
             onChange={(e) =>
               change({
                 action: e.target.value,
+                replies: q.replies?.map((r) =>
+                  e.target.value !== "Idle" &&
+                  r.interaction &&
+                  r.interaction !== "Hold"
+                    ? {
+                        ...r,
+                        interaction: "None",
+                        prop: undefined,
+                        target: undefined,
+                      }
+                    : r,
+                ),
                 ...(q.interaction &&
                 q.interaction !== "Hold" &&
                 e.target.value !== "Idle"

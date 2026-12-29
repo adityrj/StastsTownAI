@@ -2,6 +2,11 @@ import * as T from "three";
 import { choreography, needsPartner, needsProp } from "./performance";
 import sample from "./legacy.json";
 export type Reply = {
+  timing?: string;
+  delay?: number;
+  interaction?: string;
+  target?: string;
+  prop?: string;
   speaker: string;
   text: string;
   expression?: string;
@@ -9,6 +14,8 @@ export type Reply = {
   gesture?: string;
 };
 export type Shot = Omit<(typeof sample)[number], "dog" | "to" | "focus"> & {
+  timing?: string;
+  delay?: number;
   gesture?: string;
   duration?: number;
   replies?: Reply[];
@@ -593,6 +600,11 @@ export function town(canvas: HTMLCanvasElement) {
       line: Reply | Shot = q,
       progress = u,
       firstSeconds = seconds,
+      live = new Map<
+        string,
+        { line: Reply | Shot; jaw: number; width: number }
+      >(),
+      actionTime = u * seconds,
     ) {
       const ease = u * u * (3 - 2 * u),
         motion = 0.7 * u + 0.3 * ease;
@@ -632,7 +644,7 @@ export function town(canvas: HTMLCanvasElement) {
           // Keep contact and flight brief even on longer spoken lines.
           gesture = T.MathUtils.clamp(
             0.5 +
-              ((u * seconds) / firstSeconds - 0.5) *
+              (actionTime / firstSeconds - 0.5) *
                 Math.max(1, firstSeconds / 2.1),
             0,
             1,
@@ -648,8 +660,9 @@ export function town(canvas: HTMLCanvasElement) {
             ? names.indexOf(n) * (q.mirror ? -1 : 1)
             : (q.lanes ?? names).indexOf(n);
         names.forEach((name, i) => {
-          const talking = i === speakerIndex,
-            feel = line.expression ?? "Happy";
+          const own = live.get(name),
+            talking = !!own || i === speakerIndex,
+            feel = own?.line.expression ?? line.expression ?? "Happy";
           const concern = ["Sad", "Worried", "Angry"].includes(feel);
           const respond = T.MathUtils.smoothstep(progress, 0.08, 0.28);
           const listener = concern
@@ -697,8 +710,8 @@ export function town(canvas: HTMLCanvasElement) {
             t + i * 0.45,
             u,
             z - q.start,
-            talking ? jaw : 0,
-            talking ? spread : 0,
+            own?.jaw ?? (talking ? jaw : 0),
+            own?.width ?? (talking ? spread : 0),
             talking
               ? feel
               : respond > 0.45 && listener !== "Neutral"
@@ -718,11 +731,16 @@ export function town(canvas: HTMLCanvasElement) {
               model.head.rotation.z += gaze * pulse * (concern ? 0.13 : 0.05);
               model.g.rotation.x +=
                 pulse * (feel === "Surprised" ? -0.075 : 0.045);
-            } else if (line.gesture === "Shake")
+            } else if ((own?.line ?? line).gesture === "Shake")
               model.head.rotation.y += 0.29 * nod;
-            else if (line.gesture === "Nod")
+            else if ((own?.line ?? line).gesture === "Nod")
               model.head.rotation.x += 0.21 * nod;
             else model.head.rotation.x += 0.045 * nod;
+          }
+          if (line.timing === "Interrupt" && !own) {
+            const startle = Math.sin(Math.PI * Math.min(1, progress * 3));
+            model.head.rotation.x -= 0.21 * startle;
+            model.g.rotation.x -= 0.08 * startle;
           }
           if (lead && stage.bend) {
             model.g.scale.y *= 1 - 0.27 * stage.bend;
@@ -901,6 +919,19 @@ export function town(canvas: HTMLCanvasElement) {
       cam.lookAt(x, y + (q.action === "Jump" ? 0.24 : 0), f);
       r.render(s, cam);
       ctx.drawImage(r.domElement, 0, 0);
+      if (captions && live.size > 1) {
+        let top = 36;
+        for (const [name, entry] of live)
+          if (name !== line.speaker) {
+            ctx.fillStyle = "#171427dc";
+            ctx.fillRect(20, top, 500, 45);
+            ctx.fillStyle = "white";
+            ctx.font = "bold 21px Arial";
+            ctx.textAlign = "center";
+            ctx.fillText(name + " · " + entry.line.text, 270, top + 30, 470);
+            top += 50;
+          }
+      }
       if (line.text.trim() && captions) {
         ctx.font = "bold 24px Arial";
         ctx.textAlign = "center";

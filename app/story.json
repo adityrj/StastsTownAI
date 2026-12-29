@@ -21,7 +21,7 @@
     "voice": "am_michael",
     "guests": ["Zara"],
     "location": "Park",
-    "text": "That belongs to Noor. She left the game early.",
+    "text": "That belongs to Noor. She left the game early and I thought we could—",
     "action": "Idle",
     "camera": "Tracking",
     "start": 0,
@@ -34,16 +34,20 @@
       {
         "speaker": "Zara",
         "text": "Did she leave her book here too?",
-        "expression": "Worried",
+        "expression": "Surprised",
         "gesture": "Auto",
-        "voice": "af_bella"
+        "voice": "af_bella",
+        "timing": "Interrupt",
+        "delay": 1.1
       },
       {
         "speaker": "Finn",
         "text": "Yes! She needs both for tomorrow.",
         "expression": "Happy",
         "gesture": "Nod",
-        "voice": "am_michael"
+        "voice": "am_michael",
+        "timing": "Pause",
+        "delay": 0.65
       }
     ],
     "carry": ["Book"]
@@ -73,7 +77,7 @@
     "guests": ["Finn"],
     "location": "Beach",
     "text": "I thought I’d lost it! Can we still play?",
-    "action": "Wave",
+    "action": "Idle",
     "camera": "Push in",
     "start": 0,
     "end": 0,
@@ -87,7 +91,12 @@
         "text": "You bet. I saved your book, too.",
         "expression": "Happy",
         "gesture": "Nod",
-        "voice": "am_michael"
+        "voice": "am_michael",
+        "timing": "Overlap",
+        "delay": 0.55,
+        "interaction": "Give",
+        "prop": "Book",
+        "target": "Noor"
       }
     ]
   },
@@ -147,7 +156,9 @@
         "text": "Now who’s ready for another game?",
         "expression": "Happy",
         "gesture": "Auto",
-        "voice": "am_michael"
+        "voice": "am_michael",
+        "timing": "Overlap",
+        "delay": 0.6
       }
     ]
   }

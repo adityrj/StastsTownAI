@@ -13,7 +13,7 @@ assert.deepEqual(a[3].carried, [
 ]);
 assert.deepEqual(a[5].carried, [
   ["Ball", "Noor"],
-  ["Book", "Finn"],
+  ["Book", "Noor"],
 ]);
 assert.equal(a[2].mirror, true);
 const shot = { speaker: "A", location: "Park", start: 0, end: 4 };
