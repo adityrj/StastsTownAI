@@ -24,6 +24,8 @@ def request(lines, voice, minimums=None):
 def verify(src="Lucky Catch.mp4", script="app/story.json"):
     story = json.loads(Path(script).read_text())
     minimums = [math.ceil(24*s.get("duration",max(2, abs(s["end"]-s["start"])/(4 if s["action"]=="Run" else 2),abs(s.get("dog",0)-s.get("to",0))/4))) for s in story]
+    minimums = [v for s,m in zip(story,minimums) for v in [m]+[24]*len(s.get("replies",[]))]
+    story = [line for s in story for line in [s,*s.get("replies",[])]]
     # Independent single-voice renders catch accidental narrator fallback.
     expected = [request([s["text"]], s.get("voice","af_heart"), [m])[0] for s,m in zip(story,minimums)]
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
@@ -45,7 +47,7 @@ def verify(src="Lucky Catch.mp4", script="app/story.json"):
         assert similarity > .95, (i, similarity)
         assert np.max(abs(preview[:2400])) == 0
         assert np.max(abs(preview[-1200:])) == 0
-        print(f"Scene {i+1}: waveform correlation {similarity:.4f}")
+        print(f"Turn {i+1}: waveform correlation {similarity:.4f}")
     for voice in ["af_bella", "am_michael"]:
         data = request(["", "Leo waved hello.", "", "", "", ""], voice)
         assert np.max(abs(data[1])) > 100 and sum(map(np.count_nonzero,data)) == np.count_nonzero(data[1])

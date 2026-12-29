@@ -1,8 +1,18 @@
 import * as T from "three";
 import { choreography, needsPartner, needsProp } from "./performance";
 import sample from "./legacy.json";
+export type Reply = {
+  speaker: string;
+  text: string;
+  expression?: string;
+  voice?: string;
+  gesture?: string;
+};
 export type Shot = Omit<(typeof sample)[number], "dog" | "to" | "focus"> & {
+  gesture?: string;
   duration?: number;
+  replies?: Reply[];
+  carry?: string[];
   transition?: string;
   reset?: boolean;
   release?: string;
@@ -580,6 +590,9 @@ export function town(canvas: HTMLCanvasElement) {
       spread = 0,
       seconds = 2,
       captions = true,
+      line: Reply | Shot = q,
+      progress = u,
+      firstSeconds = seconds,
     ) {
       const ease = u * u * (3 - 2 * u),
         motion = 0.7 * u + 0.3 * ease;
@@ -596,7 +609,10 @@ export function town(canvas: HTMLCanvasElement) {
         model.g.visible = false;
         model.reachRig.visible = false;
       });
-      objects.forEach((o) => (o.visible = false));
+      objects.forEach((o) => {
+        o.visible = false;
+        o.scale.setScalar(1);
+      });
       leo.g.visible = mia.g.visible = pup.visible = !q.speaker;
       let x = 0,
         f = z,
@@ -615,7 +631,9 @@ export function town(canvas: HTMLCanvasElement) {
         const names = [q.speaker, ...guests],
           // Keep contact and flight brief even on longer spoken lines.
           gesture = T.MathUtils.clamp(
-            0.5 + (u - 0.5) * Math.max(1, seconds / 2.1),
+            0.5 +
+              ((u * seconds) / firstSeconds - 0.5) *
+                Math.max(1, firstSeconds / 2.1),
             0,
             1,
           ),
@@ -624,7 +642,24 @@ export function town(canvas: HTMLCanvasElement) {
           for (const v of [stage.source, stage.recipient, stage.object])
             v.x *= -1;
         both = names.length > 1;
+        const speakerIndex = names.indexOf(line.speaker);
+        const laneOf = (n: string) =>
+          pair
+            ? names.indexOf(n) * (q.mirror ? -1 : 1)
+            : (q.lanes ?? names).indexOf(n);
         names.forEach((name, i) => {
+          const talking = i === speakerIndex,
+            feel = line.expression ?? "Happy";
+          const concern = ["Sad", "Worried", "Angry"].includes(feel);
+          const respond = T.MathUtils.smoothstep(progress, 0.08, 0.28);
+          const listener = concern
+            ? "Worried"
+            : feel === "Surprised"
+              ? "Surprised"
+              : feel === "Happy"
+                ? "Happy"
+                : "Neutral";
+
           const model = person(name),
             lead = i === 0,
             partner = pair && i === 1;
@@ -662,16 +697,33 @@ export function town(canvas: HTMLCanvasElement) {
             t + i * 0.45,
             u,
             z - q.start,
-            lead ? jaw : 0,
-            lead ? spread : 0,
-            lead ? (q.expression ?? "Happy") : reaction,
+            talking ? jaw : 0,
+            talking ? spread : 0,
+            talking
+              ? feel
+              : respond > 0.45 && listener !== "Neutral"
+                ? listener
+                : reaction,
           );
-          if (both && !moving)
-            model.head.rotation.y -=
-              Math.sign(offset) * (0.21 + 0.09 * Math.sin(Math.PI * u));
-          if (!lead)
-            model.head.rotation.x +=
-              0.1 * Math.sin(Math.PI * 4 * u) * Math.sin(Math.PI * u);
+          if (both && !moving) {
+            const other = talking
+              ? names.find((n) => n !== name)
+              : line.speaker;
+            const gaze = Math.sign(laneOf(other) - laneOf(name));
+            const pulse = Math.sin(Math.PI * progress);
+            model.head.rotation.y += gaze * (talking ? 0.15 : 0.31) * pulse;
+            const nod = Math.sin(Math.PI * 4 * progress) * pulse;
+            if (!talking) {
+              model.head.rotation.x += respond * nod * (concern ? 0.065 : 0.15);
+              model.head.rotation.z += gaze * pulse * (concern ? 0.13 : 0.05);
+              model.g.rotation.x +=
+                pulse * (feel === "Surprised" ? -0.075 : 0.045);
+            } else if (line.gesture === "Shake")
+              model.head.rotation.y += 0.29 * nod;
+            else if (line.gesture === "Nod")
+              model.head.rotation.x += 0.21 * nod;
+            else model.head.rotation.x += 0.045 * nod;
+          }
           if (lead && stage.bend) {
             model.g.scale.y *= 1 - 0.27 * stage.bend;
             model.g.rotation.x += 0.28 * stage.bend;
@@ -699,18 +751,27 @@ export function town(canvas: HTMLCanvasElement) {
             stage.object.y += hand.y - stage.source.y;
           }
         });
+        const used = new Map<string, number>();
         for (const [prop, name] of q.carried ?? []) {
           const model = person(name),
             obj = objects.get(prop)!;
           const side = model.g.position.x > 0 ? 1 : -1;
-          const hand = model.reachRig.visible
-            ? model.freeHand()
-            : model.g.localToWorld(new T.Vector3(side * 0.55, 0.99, 0.57));
+          const slot = used.get(name) ?? Number(model.reachRig.visible);
+          used.set(name, slot + 1);
+          const hand =
+            slot >= 2
+              ? model.g.localToWorld(
+                  new T.Vector3(slot === 2 ? -0.42 : 0.42, 0.63, 0.32),
+                )
+              : model.reachRig.visible
+                ? model.freeHand()
+                : model.g.localToWorld(new T.Vector3(side * 0.55, 0.99, 0.57));
           if (!model.reachRig.visible) model.reach(side > 0 ? 1 : 0, hand);
           obj.visible = true;
           obj.rotation.set(0, 0.18, 0);
           obj.position.copy(hand);
-          obj.position.y += 0.19;
+          obj.position.y += slot >= 2 ? 0 : 0.19;
+          obj.scale.setScalar(slot >= 2 ? 0.72 : 1);
         }
         if (needsProp(mode)) {
           const obj = objects.get(q.prop)!;
@@ -840,37 +901,37 @@ export function town(canvas: HTMLCanvasElement) {
       cam.lookAt(x, y + (q.action === "Jump" ? 0.24 : 0), f);
       r.render(s, cam);
       ctx.drawImage(r.domElement, 0, 0);
-      if (q.text.trim() && captions) {
+      if (line.text.trim() && captions) {
         ctx.font = "bold 24px Arial";
         ctx.textAlign = "center";
         const lines: string[] = [];
-        let line = "";
-        for (const word of q.text.trim().split(/\s+/)) {
-          if (line && ctx.measureText(line + " " + word).width > 455) {
-            lines.push(line);
-            line = "";
+        let row = "";
+        for (const word of line.text.trim().split(/\s+/)) {
+          if (row && ctx.measureText(row + " " + word).width > 455) {
+            lines.push(row);
+            row = "";
           }
-          line = (line + " " + word).trim();
+          row = (row + " " + word).trim();
         }
-        lines.push(line);
+        lines.push(row);
         const page = Math.min(
           Math.ceil(lines.length / 3) - 1,
-          Math.floor(u * Math.ceil(lines.length / 3)),
+          Math.floor(progress * Math.ceil(lines.length / 3)),
         );
         const top = 920 - 32 * Math.min(3, lines.length);
         ctx.fillStyle = "#12121bd9";
         ctx.beginPath();
         ctx.roundRect(20, top - 13, 500, 940 - top, 18);
         ctx.fill();
-        if (q.speaker) {
+        if (line.speaker) {
           ctx.font = "bold 21px Arial";
           ctx.fillStyle = "#25193d";
-          const width = Math.min(440, ctx.measureText(q.speaker).width + 40);
+          const width = Math.min(440, ctx.measureText(line.speaker).width + 40);
           ctx.beginPath();
           ctx.roundRect(270 - width / 2, top - 48, width, 41, 14);
           ctx.fill();
           ctx.fillStyle = "#dfcaff";
-          ctx.fillText(q.speaker, 270, top - 20, 410);
+          ctx.fillText(line.speaker, 270, top - 20, 410);
           ctx.font = "bold 24px Arial";
         }
         ctx.fillStyle = "white";

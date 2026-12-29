@@ -17,8 +17,9 @@ export const voices = [
 export const voiceName = (v: string) =>
   v.slice(3, 4).toUpperCase() + v.slice(4);
 export function castStory(list: Shot[]) {
+  const lines = list.flatMap((s) => [s, ...(s.replies ?? [])]);
   const cast = new Map<string, string>();
-  for (const s of list) {
+  for (const s of lines) {
     if (!s.speaker) continue;
     if (s.voice) {
       if (!voices.includes(s.voice))
@@ -33,14 +34,23 @@ export function castStory(list: Shot[]) {
       cast.set(s.speaker, s.voice);
     }
   }
-  for (const s of list)
+  for (const s of lines)
     if (s.speaker && !cast.has(s.speaker)) {
       const next = voices.find((v) => ![...cast.values()].includes(v));
       if (!next) throw Error("Use up to 12 different speakers.");
       cast.set(s.speaker, next);
     }
   return list.map((s) =>
-    s.speaker ? { ...s, voice: cast.get(s.speaker) } : s,
+    s.speaker
+      ? {
+          ...s,
+          voice: cast.get(s.speaker),
+          replies: s.replies?.map((r) => ({
+            ...r,
+            voice: cast.get(r.speaker),
+          })),
+        }
+      : s,
   );
 }
 export function validCast(s: Shot) {

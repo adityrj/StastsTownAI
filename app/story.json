@@ -29,7 +29,24 @@
     "zoom": 1,
     "expression": "Worried",
     "interaction": "None",
-    "transition": "Dissolve"
+    "transition": "Dissolve",
+    "replies": [
+      {
+        "speaker": "Zara",
+        "text": "Did she leave her book here too?",
+        "expression": "Worried",
+        "gesture": "Auto",
+        "voice": "af_bella"
+      },
+      {
+        "speaker": "Finn",
+        "text": "Yes! She needs both for tomorrow.",
+        "expression": "Happy",
+        "gesture": "Nod",
+        "voice": "am_michael"
+      }
+    ],
+    "carry": ["Book"]
   },
   {
     "name": "A delivery",
@@ -37,7 +54,7 @@
     "voice": "af_bella",
     "guests": ["Finn"],
     "location": "Park",
-    "text": "Here, Finn. Take it to her at the beach.",
+    "text": "Take her ball along with that book, Finn.",
     "action": "Idle",
     "camera": "Orbit",
     "start": 0,
@@ -63,7 +80,16 @@
     "zoom": 1,
     "expression": "Surprised",
     "interaction": "None",
-    "transition": "Fade"
+    "transition": "Fade",
+    "replies": [
+      {
+        "speaker": "Finn",
+        "text": "You bet. I saved your book, too.",
+        "expression": "Happy",
+        "gesture": "Nod",
+        "voice": "am_michael"
+      }
+    ]
   },
   {
     "name": "Heads up",
@@ -81,7 +107,16 @@
     "interaction": "Toss",
     "prop": "Ball",
     "target": "Noor",
-    "transition": "Dissolve"
+    "transition": "Dissolve",
+    "replies": [
+      {
+        "speaker": "Noor",
+        "text": "Got it! I won’t lose this one again.",
+        "expression": "Happy",
+        "gesture": "Shake",
+        "voice": "af_nicole"
+      }
+    ]
   },
   {
     "name": "Lucky catch",
@@ -98,6 +133,22 @@
     "expression": "Happy",
     "interaction": "High five",
     "target": "Noor",
-    "transition": "Dissolve"
+    "transition": "Dissolve",
+    "replies": [
+      {
+        "speaker": "Noor",
+        "text": "Thanks for finding everything.",
+        "expression": "Happy",
+        "gesture": "Nod",
+        "voice": "af_nicole"
+      },
+      {
+        "speaker": "Finn",
+        "text": "Now who’s ready for another game?",
+        "expression": "Happy",
+        "gesture": "Auto",
+        "voice": "am_michael"
+      }
+    ]
   }
 ]

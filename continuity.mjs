@@ -3,9 +3,18 @@ import { continuity, phonemes } from "./app/continuity.ts";
 import { readFileSync } from "node:fs";
 const story = JSON.parse(readFileSync("app/story.json"));
 const a = continuity(story);
-assert.deepEqual(a[1].carried, [["Ball", "Zara"]]);
-assert.deepEqual(a[3].carried, [["Ball", "Finn"]]);
-assert.deepEqual(a[5].carried, [["Ball", "Noor"]]);
+assert.deepEqual(a[1].carried, [
+  ["Ball", "Zara"],
+  ["Book", "Finn"],
+]);
+assert.deepEqual(a[3].carried, [
+  ["Ball", "Finn"],
+  ["Book", "Finn"],
+]);
+assert.deepEqual(a[5].carried, [
+  ["Ball", "Noor"],
+  ["Book", "Finn"],
+]);
 assert.equal(a[2].mirror, true);
 const shot = { speaker: "A", location: "Park", start: 0, end: 4 };
 const b = continuity([

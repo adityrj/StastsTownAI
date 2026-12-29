@@ -39,6 +39,7 @@ export function continuity(shots: Shot[]) {
         x: pair ? (mirror ? 1 - i : i) : lanes.indexOf(n),
       }),
     );
+    for (const item of q.carry ?? []) owners.set(item, q.speaker);
     if (q.release) owners.delete(q.release);
     const active = ["Give", "Toss", "Pick up", "Hold"].includes(q.interaction)
       ? q.prop
@@ -47,8 +48,7 @@ export function continuity(shots: Shot[]) {
       const recipient = ["Give", "Toss"].includes(q.interaction)
         ? partner
         : q.speaker;
-      for (const [item, who] of owners)
-        if (who === recipient) owners.delete(item);
+
       owners.set(active, recipient);
     }
     const carried = Array.from(owners).filter(

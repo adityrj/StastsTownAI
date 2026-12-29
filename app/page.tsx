@@ -62,24 +62,35 @@ export default function Studio() {
   } | null>(null);
   const [retry, again] = useState(0);
   const [failed, fail] = useState("");
+  const groups = shots.map((s) => [s, ...(s.replies ?? [])]);
+  const lines = groups.flat();
+  const mins = shots.flatMap((s) => [
+    minimum(s),
+    ...(s.replies ?? []).map(() => 24),
+  ]);
   const key = JSON.stringify({
-    lines: shots.map((s) => s.text),
-    minimums: shots.map(minimum),
-    voices: shots.map((s) => (s.speaker ? s.voice : voice)),
+    lines: lines.map((s) => s.text),
+    minimums: mins,
+    voices: lines.map((s) => (s.speaker ? s.voice : voice)),
     voice,
   });
   const sound = voice && track?.key === key ? track.blob : null;
   const pending = !!voice && !sound;
-  const plan = timeline(
-    sound
-      ? track!.counts
-      : shots.map((s) =>
-          Math.max(
-            minimum(s),
-            Math.ceil(fps * (s.text.trim().split(/\s+/).length * 0.4 + 0.45)),
-          ),
+  const sizes = sound
+    ? track!.counts
+    : lines.map((s, i) =>
+        Math.max(
+          mins[i],
+          Math.ceil(fps * (s.text.trim().split(/\s+/).length * 0.4 + 0.45)),
         ),
-  );
+      );
+  let cursor = 0;
+  const turns = groups.map((g) => {
+    const first = cursor;
+    cursor += g.length;
+    return timeline(sizes.slice(first, cursor));
+  });
+  const plan = timeline(turns.map((t) => t.frames));
   const { total } = plan,
     time = plan.seconds(position);
   const seek = (t: number) => locate(plan.at(t));
@@ -99,7 +110,7 @@ export default function Studio() {
         if (!response.ok)
           throw Error((await response.json()).detail || "Kokoro unavailable");
         const counts = JSON.parse(response.headers.get("X-Frames") || "[]");
-        if (counts.length !== shots.length)
+        if (counts.length !== lines.length)
           throw Error("Restart the updated API on port 8001");
         const data = await response.arrayBuffer();
         const end = 4 + new DataView(data).getUint32(0, true);
@@ -171,6 +182,23 @@ export default function Studio() {
           "Enter one speaker and up to two other names, each 1–28 characters.",
         );
       const edited = next[index];
+      if (globalVoice)
+        for (let i = 0; i < next.length; i++)
+          next[i] = {
+            ...next[i],
+            replies: next[i].replies?.map((r) =>
+              r.speaker === q.speaker ? { ...r, voice: changes.voice } : r,
+            ),
+          };
+      if (
+        !globalVoice &&
+        edited.replies?.some(
+          (r) =>
+            ![edited.speaker, ...(edited.guests ?? [])].includes(r.speaker),
+        )
+      )
+        throw Error("Change the reply speaker before removing this character.");
+
       if (needsPartner(edited.interaction)) {
         if (!edited.guests?.length)
           Object.assign(edited, {
@@ -199,6 +227,8 @@ export default function Studio() {
       i = Math.min(shots.length - 1, Math.floor(pos));
     const frame = Math.floor(t * fps + 1e-6),
       mouth = sound ? track?.mouth : null;
+    const turn = turns[i].at((pos - i) * turns[i].total),
+      n = Math.min(Math.floor(turn), groups[i].length - 1);
     world.current?.draw(
       scenes[i],
       pos - i,
@@ -206,6 +236,10 @@ export default function Studio() {
       mouth?.open[frame] ?? 0,
       mouth?.width[frame] ?? 0,
       plan.counts[i] / fps,
+      true,
+      groups[i][n],
+      turn - n,
+      turns[i].counts[0] / fps,
     );
     if (
       i &&
@@ -403,7 +437,33 @@ export default function Studio() {
         )
       )
         throw Error();
-      list.forEach(checkPerformance);
+      for (const s of list) {
+        checkPerformance(s);
+        if (
+          s.carry !== undefined &&
+          (!Array.isArray(s.carry) ||
+            s.carry.some((v) => !props.includes(v)) ||
+            new Set(s.carry).size !== s.carry.length)
+        )
+          throw Error("Use distinct supported objects in carry.");
+        if (
+          s.replies !== undefined &&
+          (!s.speaker ||
+            !Array.isArray(s.replies) ||
+            s.replies.length > 7 ||
+            s.replies.some(
+              (r) =>
+                ![s.speaker, ...(s.guests ?? [])].includes(r.speaker) ||
+                typeof r.text !== "string" ||
+                r.text.length > 180 ||
+                !expressions.includes(r.expression ?? "Neutral") ||
+                !["Nod", "Shake", "Auto"].includes(r.gesture ?? "Auto"),
+            ))
+        )
+          throw Error(
+            "Use up to seven replies from characters in this scene, each under 181 characters.",
+          );
+      }
       set(castStory(list));
       locate(0);
       warn("");
@@ -485,6 +545,8 @@ export default function Studio() {
                 next.splice(index + 1, 0, {
                   ...q,
                   name: "New scene",
+                  replies: undefined,
+                  carry: undefined,
                   reset: false,
                   release: undefined,
                   interaction: undefined,
@@ -595,6 +657,8 @@ export default function Studio() {
                       prop: undefined,
                       target: undefined,
                       expression: undefined,
+                      replies: undefined,
+                      carry: undefined,
                       ...sample[index % sample.length],
                       voice: undefined,
                       duration: undefined,
@@ -806,6 +870,112 @@ export default function Studio() {
             value={q.text}
             onChange={(e) => change({ text: e.target.value })}
           />
+          {q.speaker && (
+            <div className="castFields">
+              {q.replies?.map((r, i) => {
+                const update = (patch) =>
+                  recast({
+                    replies: q.replies.map((v, j) =>
+                      i === j ? { ...v, ...patch } : v,
+                    ),
+                  });
+                return (
+                  <div key={i}>
+                    <label>
+                      Reply {i + 1} · {voiceName(r.voice)}
+                      <button
+                        className="ml-auto"
+                        onClick={() =>
+                          change({
+                            replies: q.replies.filter((_, j) => i !== j),
+                          })
+                        }
+                      >
+                        Remove
+                      </button>
+                    </label>
+                    <div className="grid grid-cols-2 gap-1">
+                      <select
+                        aria-label="Reply speaker"
+                        value={r.speaker}
+                        onChange={(e) =>
+                          update({ speaker: e.target.value, voice: undefined })
+                        }
+                      >
+                        {[q.speaker, ...(q.guests ?? [])].map((n) => (
+                          <option key={n}>{n}</option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Reply expression"
+                        value={r.expression ?? "Neutral"}
+                        onChange={(e) => update({ expression: e.target.value })}
+                      >
+                        {expressions.map((n) => (
+                          <option key={n}>{n}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <textarea
+                      aria-label="Reply text"
+                      maxLength={180}
+                      value={r.text}
+                      onChange={(e) => update({ text: e.target.value })}
+                    />
+                    <select
+                      aria-label="Reply gesture"
+                      value={r.gesture ?? "Auto"}
+                      onChange={(e) => update({ gesture: e.target.value })}
+                    >
+                      {["Auto", "Nod", "Shake"].map((n) => (
+                        <option key={n}>{n}</option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
+              <button
+                className="purple mt-3"
+                disabled={!q.guests?.length || q.replies?.length >= 7}
+                onClick={() =>
+                  recast({
+                    replies: [
+                      ...(q.replies ?? []),
+                      {
+                        speaker:
+                          q.replies?.at(-1)?.speaker === q.guests[0]
+                            ? q.speaker
+                            : q.guests[0],
+                        text: "",
+                        expression: "Neutral",
+                      },
+                    ],
+                  })
+                }
+              >
+                + Add reply
+              </button>
+              <label>Start carrying · {q.speaker}</label>
+              <div className="flex gap-2 flex-wrap">
+                {props.map((item) => (
+                  <button
+                    key={item}
+                    aria-pressed={!!q.carry?.includes(item)}
+                    className={q.carry?.includes(item) ? "purple" : "text-xs"}
+                    onClick={() =>
+                      change({
+                        carry: q.carry?.includes(item)
+                          ? q.carry.filter((v) => v !== item)
+                          : [...(q.carry ?? []), item],
+                      })
+                    }
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <label>
             Minimum seconds{" "}
             <input

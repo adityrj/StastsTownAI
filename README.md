@@ -42,7 +42,7 @@ Open **Story JSON → Load example → Apply story** to try Lucky Catch. Applyin
 
 - Enter the speaker's name in Scene settings. Press Enter or click away to commit. This changes the current scene. Names are case sensitive. A recurring name produces the same blocky human, with appearance derived from the name.
 - Choose a voice for the speaker. Changing a voice updates all lines spoken by that character. Up to 12 speakers receive distinct English Kokoro voices automatically. In JSON, omit voice for automatic casting or use one consistent, unique ID per speaker from [the prompt](story-prompt.txt).
-- Guests are zero to two additional visible characters. Separate their names with commas in the editor or use a JSON array. They accompany the lead. Give each dialogue turn its own scene.
+- Guests are zero to two additional visible characters. Separate their names with commas in the editor or use a JSON array. They accompany the lead. Use Add reply below the opening caption for up to seven more turns per scene. Each turn selects a visible character, expression, text and gesture (Auto, Nod or Shake). Voices follow the character. Replies play sequentially while the scene camera continues. The opening speaker performs the object interaction. Listeners turn, nod and react to the current speaker.
 - Choose Town, Park, Forest, Snow or Beach. Sets are generated locally and reused between scenes. The editor does not create arbitrary scenery or custom objects from text.
 - [Phase 3 JSON](app/legacy.json) still renders the previous town cast and uses the narrator selector. Customize cast switches a legacy scene to a named speaker.
 
@@ -52,7 +52,7 @@ Choose a scene and scroll through Scene settings. The same fields work in import
 
 - Set expression to Neutral, Happy, Sad, Worried, Surprised or Angry. The first narration creates a separate timing-enabled ONNX copy under models/ (about 326 MB). Kokoro token durations drive six mouth shapes at 24 fps, modulated by audio energy. These are predicted phoneme times, not a forced alignment of recorded speech. Silent exports skip speech motion.
 - Choose Hold or Pick up for a single character. Give, Toss and High five require a guest. The target field picks the partner by name and defaults to the first guest. The other guest can watch.
-- The prop field accepts Ball, Apple, Book or Gift. Use it with Hold, Pick up, Give or Toss. Ownership persists between scenes, even offscreen. Give and Toss transfer ownership to the partner. Each character carries one object and each prop type has one instance. Acquiring another replaces the previous item. Use release to remove a prop by name.
+- The prop field accepts Ball, Apple, Book or Gift. Use it with Hold, Pick up, Give or Toss. Ownership persists between scenes, even offscreen. Give and Toss transfer ownership to the partner. Select multiple objects under Start carrying or supply a carry array for the opening speaker. Each prop type has one instance. The first two items use available hands, with extras stowed at the waist. Use release to remove a prop by name.
 - Pick up and partner interactions set action to Idle and end to start in the editor. Use those same values in imported JSON. Choosing another action clears a conflicting interaction. Hold works during movement.
 - Earlier scripts without these fields still work. The sample prompt and the Ollama schema include the new controls.
 
@@ -66,7 +66,7 @@ Choose the incoming transition in Scene settings. Dissolve blends through the pr
 
 - Paste 1–60 scenes or use Add and Remove scene. The local Ollama generator supports 1–16 scenes per draft. Review its output as smaller models may describe actions or props the town does not have.
 - The sample in app/story.json has six scenes. Each text field is both caption and speech, up to 180 characters. Long captions page through three lines at a time.
-- Every scene gets a minimum based on movement and a two-second floor. The optional duration field overrides this minimum in seconds (1–60). Speech always gets enough time, with a 100 ms lead and at least 350 ms at the end. Silent mode estimates reading time from word count.
+- The opening line gets a minimum based on movement and a two-second floor. The optional duration field overrides this opening minimum in seconds (1–60). Each reply adds its spoken duration with padding and a one-second minimum. Speech always gets enough time, with a 100 ms lead and at least 350 ms at the end. Silent mode estimates reading time from word count.
 - Timeline estimates are marked with ~ until Kokoro finishes. Each 24 fps frame is exactly 1,000 audio samples at 24 kHz. Preview follows the audio clock. Export uses the same WAV and frame schedule.
 - start and end move the cast along the path. Positions range from -25 to 25.
 - The camera follows the cast. The action field selects Walk, Run, Wave, Idle or Jump. Camera presets are Tracking, Push in, Pull back, Orbit, Crane and Wide. Zoom ranges from 0.7 to 1.5.
@@ -79,6 +79,7 @@ Run npm run build and npx tsc --noEmit. With both servers running and Chrome ins
 
     node editing.mjs
     node cast.mjs
+    node dialogue.mjs
     node continuity.mjs
     node performance.mjs
     node interactions.mjs

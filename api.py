@@ -20,7 +20,7 @@ app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=['POST']
 Voice = Literal["af_heart","af_bella","am_michael","af_nicole","am_puck","af_sky","am_eric","af_sarah","am_echo","af_jessica","am_liam","af_kore","am_onyx"]
 
 class Script(BaseModel):
-    lines: list[Annotated[str, Field(max_length=180)]] = Field(min_length=1, max_length=60)
+    lines: list[Annotated[str, Field(max_length=180)]] = Field(min_length=1, max_length=480)
     minimums: list[Annotated[int, Field(ge=24, le=1440)]] | None = None
     voice: Voice = "af_heart"
     voices: list[Voice] | None = None
@@ -70,6 +70,8 @@ def story(idea: Idea):
         "action":{"enum":["Walk","Run","Jump","Idle","Wave"]},
         "camera":{"enum":["Wide","Orbit","Tracking","Push in","Crane","Pull back"]},
         "transition":{"enum":["Dissolve","Fade","Cut"]},
+        "carry":{"type":"array","items":{"enum":["Book","Apple","Gift","Ball"]},"maxItems":2},
+        "replies":{"type":"array","maxItems":3,"items":{"type":"object","required":["speaker","text","expression"],"properties":{"speaker":{"type":"string"},"text":{"type":"string","maxLength":180},"expression":{"enum":["Happy","Worried","Surprised","Neutral","Sad","Angry"]}}}},
         "expression":{"enum":["Neutral","Happy","Sad","Surprised","Angry","Worried"]},
         "interaction":{"enum":["None","Hold","Pick up","Give","Toss","High five"]},
         "prop":{"enum":["Ball","Book","Gift","Apple","None"]},
@@ -87,7 +89,14 @@ def story(idea: Idea):
     try:
         scenes = json.loads(result["response"])
         for scene in scenes:
+            scene["carry"]=list(dict.fromkeys(scene.get("carry",[])))
             scene["guests"] = list(dict.fromkeys(g for g in scene["guests"] if g != scene["speaker"]))
+            for turn in scene.get("replies", []):
+                if turn["speaker"] not in [scene["speaker"], *scene["guests"]]:
+                    if len(scene["guests"])<2 and 0<len(turn["speaker"])<=28 and "," not in turn["speaker"]:
+                        scene["guests"].append(turn["speaker"])
+                    else:
+                        turn["speaker"]=scene["guests"][0] if scene["guests"] else scene["speaker"]
             mode = scene["interaction"]
             if mode in ("Give","Toss","High five") and not scene["guests"]:
                 mode = scene["interaction"] = "None"
