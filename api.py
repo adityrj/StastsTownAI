@@ -42,7 +42,7 @@ def audio(script: Script, timed: bool = False):
 
 
 class Idea(BaseModel):
-    prompt: str = Field(max_length=5000)
+    prompt: str = Field(max_length=6500)
     model: str = Field(pattern=r"^[A-Za-z0-9_.:/-]{1,100}$")
 
 
@@ -85,10 +85,21 @@ def story(idea: Idea):
     reply["properties"].update(timing={"enum":["Pause","Interrupt","Overlap"]}, delay={"enum":[0.4,0.6,0.9]},interaction=shot["properties"]["interaction"],prop=shot["properties"]["prop"])
     reply["required"] += ["timing","delay","interaction","prop"]
     shot["required"] = list(shot["properties"])
+    parallel = {"type":"array","maxItems":2,"items":{
+        "type":"object","required":["actor","action","interaction","prop"],
+        "properties":{"actor":{"type":"string"},"action":shot["properties"]["action"],
+                      "interaction":{"enum":["None","Hold","Pick up"]},"prop":shot["properties"]["prop"]}}}
+    for turn in (shot,reply):
+        turn["properties"]["parallel"] = parallel
     schema = {"type":"array","items":shot,"minItems":1,"maxItems":16}
-    result = ollama("generate", {"model":idea.model, "stream":False,
+    request = {"model":idea.model, "stream":False,
         "prompt":idea.prompt, "format":schema, "think":False,
-        "options":{"num_ctx":6144, "num_predict":4000}})
+        "options":{"num_ctx":6144, "num_predict":4000}}
+    result = ollama("generate", request)
+    if result.get("done_reason") == "length":
+        schema["maxItems"] = 3
+        request["prompt"] += "\nFit the complete story in three concise scenes."
+        result = ollama("generate", request)
     try:
         scenes = json.loads(result["response"])
         for scene in scenes:
@@ -121,6 +132,27 @@ def story(idea: Idea):
                     scene.update(action="Idle",end=scene["start"])
                 if mode not in ("None","High five") and r.get("prop","None")=="None":
                     r["prop"]="Ball"
+            for turn in [scene,*scene.get("replies",[])]:
+                if "parallel" not in turn:
+                    continue
+                free = [n for n in [scene["speaker"],*scene["guests"]] if n != turn["speaker"]]
+                if turn.get("interaction") in ("Give","Toss","High five"):
+                    free = free[1:]
+                used = {turn.get("prop"),"None"}
+                tasks = []
+                for task in turn["parallel"]:
+                    if task["actor"] not in free:
+                        continue
+                    free.remove(task["actor"])
+                    if task["interaction"] == "None" or task["prop"] in used:
+                        task["interaction"] = "None"
+                        task.pop("prop",None)
+                    else:
+                        used.add(task["prop"])
+                        if task["interaction"] == "Pick up":
+                            task["action"] = "Idle"
+                    tasks.append(task)
+                turn["parallel"] = tasks
         return scenes
     except (ValueError, KeyError) as exc:
         raise HTTPException(422, "Incomplete story. Try another model.") from exc

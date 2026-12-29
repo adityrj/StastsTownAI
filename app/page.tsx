@@ -1,4 +1,6 @@
 "use client";
+import { ensemble, validateParallel, available } from "./ensemble";
+import Parallel from "./Parallel";
 import { schedule, mix } from "./dialogue";
 import { useMemo, useEffect, useRef, useState } from "react";
 import {
@@ -228,6 +230,19 @@ export default function Studio() {
           };
         });
       checkPerformance(edited);
+      if (!globalVoice) {
+        const clean = (line) =>
+          line.parallel?.filter(
+            (t) =>
+              available(edited, line).includes(t.actor) &&
+              (!t.prop || t.prop !== line.prop),
+          );
+        edited.parallel = clean(edited);
+        edited.replies = edited.replies?.map((r) => ({
+          ...r,
+          parallel: clean(r),
+        }));
+      }
       set(castStory(next));
       warn("");
     } catch (e) {
@@ -236,6 +251,8 @@ export default function Studio() {
   }
   function change(p: Partial<Shot>) {
     play(false);
+    if (q.speaker && ("prop" in p || "target" in p || "interaction" in p))
+      return recast(p);
     set(shots.map((s, i) => (i === index ? { ...s, ...p } : s)));
   }
   const scenes = continuity(shots);
@@ -253,16 +270,15 @@ export default function Studio() {
       const j = v.source + frame - v.start;
       live.set(v.line.speaker, {
         line: v.line,
+        phase: (frame - v.start) / (v.end - v.start),
         jaw: sound ? track.mouth.open[j] : 0,
         width: sound ? track.mouth.width[j] : 0,
       });
     }
-    const scene = scenes[i],
-      beat = scene.beats?.filter((b) => b.index < started.length).at(-1);
-    const action = slots[beat?.index ?? 0],
-      line = active.length ? current.line : { ...current.line, text: "" };
+    const { shot, action, tasks } = ensemble(scenes[i], slots, frame);
+    const line = active.length ? current.line : { ...current.line, text: "" };
     world.current?.draw(
-      beat ? { ...scene, ...beat.patch } : scene,
+      shot,
       pos - i,
       t,
       0,
@@ -274,6 +290,7 @@ export default function Studio() {
       (action.end - action.start) / fps,
       live,
       (frame - action.start) / fps,
+      tasks,
     );
     if (
       i &&
@@ -473,6 +490,8 @@ export default function Studio() {
         throw Error();
       for (const s of list) {
         checkPerformance(s);
+        validateParallel(s, s);
+        for (const r of s.replies ?? []) validateParallel(s, r);
         if (
           s.carry !== undefined &&
           (!Array.isArray(s.carry) ||
@@ -599,6 +618,7 @@ export default function Studio() {
                 next.splice(index + 1, 0, {
                   ...q,
                   name: "New scene",
+                  parallel: undefined,
                   replies: undefined,
                   carry: undefined,
                   reset: false,
@@ -713,6 +733,7 @@ export default function Studio() {
                       expression: undefined,
                       replies: undefined,
                       carry: undefined,
+                      parallel: undefined,
                       ...sample[index % sample.length],
                       voice: undefined,
                       duration: undefined,
@@ -915,6 +936,7 @@ export default function Studio() {
               )}
             </div>
           )}
+          {q.speaker && <Parallel scene={q} line={q} update={recast} />}
           <label>
             <AlignLeft />
             Caption & narration
@@ -1067,6 +1089,7 @@ export default function Studio() {
                           ))}
                       </select>
                     )}
+                    <Parallel scene={q} line={r} update={update} />
                   </div>
                 );
               })}

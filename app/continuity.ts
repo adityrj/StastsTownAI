@@ -6,7 +6,7 @@ export function continuity(shots: Shot[]) {
   const owners = new Map<string, string>(),
     positions = new Map<string, { place: string; z: number; x: number }>();
   return shots.map((q) => {
-    if (!q.speaker) return { ...q, beats: [] };
+    if (!q.speaker) return q;
     const names = [q.speaker, ...(q.guests ?? [])],
       previous = positions.get(q.speaker);
     if (q.reset) {
@@ -41,6 +41,15 @@ export function continuity(shots: Shot[]) {
     );
     for (const item of q.carry ?? []) owners.set(item, q.speaker);
     if (q.release) owners.delete(q.release);
+    const initial = Array.from(owners).filter(([, name]) =>
+      names.includes(name),
+    );
+    const track = (turn: Shot | NonNullable<Shot["replies"]>[number]) => {
+      for (const task of turn.parallel ?? [])
+        if (task.prop && ["Hold", "Pick up"].includes(task.interaction))
+          owners.set(task.prop, task.actor);
+    };
+    track(q);
     const active = ["Give", "Toss", "Pick up", "Hold"].includes(q.interaction)
       ? q.prop
       : undefined;
@@ -54,8 +63,8 @@ export function continuity(shots: Shot[]) {
     const carried = Array.from(owners).filter(
       ([prop, name]) => prop !== active && names.includes(name),
     );
-    const beats = [];
-    for (const [index, r] of (q.replies ?? []).entries()) {
+    for (const r of q.replies ?? []) {
+      track(r);
       if (!r.interaction || r.interaction === "None") continue;
       const guests = names.filter((n) => n !== r.speaker);
       const target = r.target ?? guests[0];
@@ -65,24 +74,8 @@ export function continuity(shots: Shot[]) {
           prop,
           ["Give", "Toss"].includes(r.interaction) ? target : r.speaker,
         );
-      beats.push({
-        index: index + 1,
-        patch: {
-          speaker: r.speaker,
-          guests,
-          interaction: r.interaction,
-          prop,
-          target,
-          mirror:
-            names.length === 2 &&
-            lanes.indexOf(r.speaker) > lanes.indexOf(target),
-          carried: Array.from(owners).filter(
-            ([p, n]) => p !== prop && names.includes(n),
-          ),
-        },
-      });
     }
-    return { ...q, start, end, mirror, lanes, carried, beats };
+    return { ...q, initial, start, end, mirror, lanes, carried };
   });
 }
 export function phonemes(

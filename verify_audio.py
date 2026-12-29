@@ -39,7 +39,7 @@ def verify(src="Lucky Catch.mp4", script="app/story.json"):
             if parts:
                 prev=parts[-1]
                 mode=line.get("timing","Pause")
-                gap=line.get("delay",(.58 if prev[3]["text"].endswith(("?","…")) else .45) if mode=="Pause" else .65)
+                gap=line.get("delay",(.58 if prev[3]["text"].endswith(("?","…")) else .32 if len(line["text"].split())<=3 else .38 if prev[3]["text"].endswith("!") else .45) if mode=="Pause" else .65)
                 start=max(v[1] for v in parts)+max(-8,math.floor((gap-.45)*24+.5)) if mode=="Pause" else max(prev[0]+6,prev[1]-11-math.floor(gap*24+.5))
                 for v in parts:
                     if v[1]>start and (mode=="Interrupt" or v[3].get("speaker")==line.get("speaker")):

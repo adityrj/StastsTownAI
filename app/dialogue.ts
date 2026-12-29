@@ -23,7 +23,11 @@ export function schedule(groups: Line[][], sizes: number[]) {
           (mode === "Pause"
             ? /[?…]$/.test(prev.line.text)
               ? 0.58
-              : 0.45
+              : line.text.trim().split(/\s+/).length <= 3
+                ? 0.32
+                : prev.line.text.endsWith("!")
+                  ? 0.38
+                  : 0.45
             : 0.65);
         const last = Math.max(...slots.map((s) => s.end));
         start =

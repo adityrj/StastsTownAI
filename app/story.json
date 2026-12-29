@@ -50,7 +50,15 @@
         "delay": 0.65
       }
     ],
-    "carry": ["Book"]
+    "carry": ["Book"],
+    "parallel": [
+      {
+        "actor": "Zara",
+        "action": "Wave",
+        "interaction": "Hold",
+        "prop": "Ball"
+      }
+    ]
   },
   {
     "name": "A delivery",
@@ -158,7 +166,31 @@
         "gesture": "Auto",
         "voice": "am_michael",
         "timing": "Overlap",
-        "delay": 0.6
+        "delay": 0.6,
+        "interaction": "Hold",
+        "prop": "Apple",
+        "parallel": [
+          {
+            "actor": "Noor",
+            "action": "Wave",
+            "interaction": "Hold",
+            "prop": "Book"
+          },
+          {
+            "actor": "Zara",
+            "action": "Idle",
+            "interaction": "Pick up",
+            "prop": "Gift"
+          }
+        ]
+      }
+    ],
+    "parallel": [
+      {
+        "actor": "Finn",
+        "action": "Jump",
+        "interaction": "Hold",
+        "prop": "Apple"
       }
     ]
   }

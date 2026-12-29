@@ -1,7 +1,9 @@
+import type { Task, Performance } from "./ensemble";
 import * as T from "three";
 import { choreography, needsPartner, needsProp } from "./performance";
 import sample from "./legacy.json";
 export type Reply = {
+  parallel?: Task[];
   timing?: string;
   delay?: number;
   interaction?: string;
@@ -14,6 +16,8 @@ export type Reply = {
   gesture?: string;
 };
 export type Shot = Omit<(typeof sample)[number], "dog" | "to" | "focus"> & {
+  parallel?: Task[];
+  initial?: [string, string][];
   timing?: string;
   delay?: number;
   gesture?: string;
@@ -602,9 +606,10 @@ export function town(canvas: HTMLCanvasElement) {
       firstSeconds = seconds,
       live = new Map<
         string,
-        { line: Reply | Shot; jaw: number; width: number }
+        { line: Reply | Shot; phase?: number; jaw: number; width: number }
       >(),
       actionTime = u * seconds,
+      tasks = new Map<string, Performance>(),
     ) {
       const ease = u * u * (3 - 2 * u),
         motion = 0.7 * u + 0.3 * ease;
@@ -660,11 +665,18 @@ export function town(canvas: HTMLCanvasElement) {
             ? names.indexOf(n) * (q.mirror ? -1 : 1)
             : (q.lanes ?? names).indexOf(n);
         names.forEach((name, i) => {
+          const task = tasks.get(name);
           const own = live.get(name),
             talking = !!own || i === speakerIndex,
             feel = own?.line.expression ?? line.expression ?? "Happy";
           const concern = ["Sad", "Worried", "Angry"].includes(feel);
-          const respond = T.MathUtils.smoothstep(progress, 0.08, 0.28);
+          const lag = 0.06 + i * 0.047;
+          const response = T.MathUtils.clamp(
+            (progress - lag) / (1 - lag),
+            0,
+            1,
+          );
+          const respond = T.MathUtils.smoothstep(response, 0, 0.18);
           const listener = concern
             ? "Worried"
             : feel === "Surprised"
@@ -700,16 +712,17 @@ export function town(canvas: HTMLCanvasElement) {
                 : "Happy"
               : "Neutral";
           model.pose(
-            lead
-              ? q.action
-              : moving
-                ? q.action === "Run"
-                  ? "Run"
-                  : "Walk"
-                : "Idle",
+            task?.action ??
+              (lead
+                ? q.action
+                : moving
+                  ? q.action === "Run"
+                    ? "Run"
+                    : "Walk"
+                  : "Idle"),
             t + i * 0.45,
-            u,
-            z - q.start,
+            task?.progress ?? u,
+            task ? 0 : z - q.start,
             own?.jaw ?? (talking ? jaw : 0),
             own?.width ?? (talking ? spread : 0),
             talking
@@ -725,7 +738,13 @@ export function town(canvas: HTMLCanvasElement) {
             const gaze = Math.sign(laneOf(other) - laneOf(name));
             const pulse = Math.sin(Math.PI * progress);
             model.head.rotation.y += gaze * (talking ? 0.15 : 0.31) * pulse;
-            const nod = Math.sin(Math.PI * 4 * progress) * pulse;
+            const phase = talking ? (own?.phase ?? progress) : response;
+            const nod =
+              Math.sin(Math.PI * (concern ? 2 : 4) * phase) *
+              Math.sin(Math.PI * phase);
+            if (!talking)
+              model.head.rotation.y +=
+                gaze * 0.08 * respond * Math.sin(phase * Math.PI);
             if (!talking) {
               model.head.rotation.x += respond * nod * (concern ? 0.065 : 0.15);
               model.head.rotation.z += gaze * pulse * (concern ? 0.13 : 0.05);
@@ -741,6 +760,28 @@ export function town(canvas: HTMLCanvasElement) {
             const startle = Math.sin(Math.PI * Math.min(1, progress * 3));
             model.head.rotation.x -= 0.21 * startle;
             model.g.rotation.x -= 0.08 * startle;
+          }
+          if (task?.prop && needsProp(task.interaction)) {
+            const pose = choreography(
+              { ...q, interaction: task.interaction },
+              task.progress,
+              model.g.position.z,
+            );
+            const side = offset > 0 ? 1 : -1;
+            model.g.scale.y *= 1 - 0.26 * pose.bend;
+            model.head.rotation.x += 0.42 * pose.bend;
+            const point = pose.source.clone();
+            point.x = offset + side * 0.5;
+            point.y += model.g.position.y;
+            model.reach(side > 0 ? 1 : 0, point);
+            const obj = objects.get(task.prop)!;
+            obj.visible = true;
+            obj.position.copy(point);
+            obj.position.y =
+              task.interaction === "Pick up" && task.progress < 0.3
+                ? 0.28
+                : point.y + 0.08;
+            obj.rotation.set(0, side * 0.14, 0);
           }
           if (lead && stage.bend) {
             model.g.scale.y *= 1 - 0.27 * stage.bend;
