@@ -1,5 +1,5 @@
 "use client";
-import { movement } from "./movement";
+import { movement, groupFrame } from "./movement";
 import { ensemble, validateParallel, available } from "./ensemble";
 import Parallel from "./Parallel";
 import { schedule, mix } from "./dialogue";
@@ -300,6 +300,7 @@ export default function Studio() {
       (frame - action.start) / fps,
       tasks,
       scenes[i].speaker ? movement(scenes[i], slots, frame) : undefined,
+      groupFrame(scenes[i], slots, frame),
     );
     if (
       i &&
@@ -350,6 +351,7 @@ export default function Studio() {
         0,
         incoming.tasks,
         next.speaker ? movement(next, turns[i + 1].slots, 0) : undefined,
+        groupFrame(next, turns[i + 1].slots, 0),
       );
       ctx.save();
       ctx.globalAlpha = 1 - mix * mix * (3 - 2 * mix);

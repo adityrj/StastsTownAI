@@ -222,3 +222,43 @@ export function movement(scene: Shot, slots: Slot[], frame: number) {
   }
   return result;
 }
+
+// Sample on both sides of the playhead so scrubbing and offline exports
+// use exactly the same framing as continuous playback.
+export function groupFrame(scene: Shot, slots: Slot[], frame: number) {
+  if (!scene.speaker || !(scene.guests?.length >= 2)) return;
+  const end = Math.max(...slots.map((s) => s.end)) - 1;
+  const fov = scene.guests.length === 2 ? 61 : 72;
+  const slope = (Math.tan((fov * Math.PI) / 360) * 9) / 16;
+  let x = 0,
+    z = 0,
+    total = 0;
+  const samples = [];
+  for (let offset = -8; offset <= 8; offset += 2) {
+    const actors = [
+      ...movement(
+        scene,
+        slots,
+        Math.max(0, Math.min(end, frame + offset)),
+      ).values(),
+    ];
+    const weight = 10 - Math.abs(offset);
+    const xs = actors.map((a) => a.x),
+      zs = actors.map((a) => a.z);
+    x += (weight * (Math.min(...xs) + Math.max(...xs))) / 2;
+    z += (weight * (Math.min(...zs) + Math.max(...zs))) / 2;
+    total += weight;
+    samples.push({ actors, offset });
+  }
+  x /= total;
+  z /= total;
+  // Ease out before an actor reaches the edge and ease back after they pass.
+  let distance = 0;
+  for (const { actors, offset } of samples)
+    for (const a of actors) {
+      const required =
+        (Math.abs(a.x - x) + 1.15) / (slope * 0.92) + a.z - z + 0.8;
+      distance = Math.max(distance, required - 0.08 * Math.abs(offset));
+    }
+  return { x, z, distance, fov };
+}

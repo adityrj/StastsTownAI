@@ -622,6 +622,7 @@ export function town(canvas: HTMLCanvasElement) {
       actionTime = u * seconds,
       tasks = new Map<string, Performance>(),
       steps = new Map<string, Step>(),
+      framing?: ReturnType<typeof import("./movement").groupFrame>,
     ) {
       const ease = u * u * (3 - 2 * u),
         motion = 0.7 * u + 0.3 * ease;
@@ -643,7 +644,7 @@ export function town(canvas: HTMLCanvasElement) {
         o.scale.setScalar(1);
       });
       leo.g.visible = mia.g.visible = pup.visible = !q.speaker;
-      const pairsPresent = [...tasks.values()].some((t) => t.target);
+
       let x = 0,
         f = z,
         y = 1.35,
@@ -906,7 +907,10 @@ export function town(canvas: HTMLCanvasElement) {
               : 0,
           );
         }
-        if (steps.size) {
+        if (framing) {
+          x = framing.x;
+          f = q.start + framing.z;
+        } else if (steps.size) {
           const points = [...steps.values()];
           const xs = points.map((p) => p.x),
             zs = points.map((p) => p.z);
@@ -914,7 +918,8 @@ export function town(canvas: HTMLCanvasElement) {
           f = q.start + (Math.min(...zs) + Math.max(...zs)) / 2;
         }
         if (names.length === 3) y = 1.52;
-        if (mode === "Toss") y = 1.67;
+        if (framing) y = 1.55;
+        else if (mode === "Toss") y = 1.67;
       } else {
         leo.g.position.set(-0.85, 0, z);
         leo.g.rotation.y =
@@ -980,22 +985,19 @@ export function town(canvas: HTMLCanvasElement) {
             : crane
               ? 1.3 - 0.32 * ease
               : 1.04 - 0.08 * ease;
-      const crowd = q.guests?.length >= 3 || pairsPresent;
+      const crowd = !!framing;
       sets.get(location)!.scale.x = crowd
         ? Math.max(1.6, q.guests.length * 0.56)
         : 1;
       (s.fog as T.FogExp2).density = crowd ? 0.014 : 0.028;
-      const fit = Math.max(
-        0,
-        ...[...steps.values()].map(
-          (p) =>
-            (Math.abs(p.x - x) + 1.08) / (crowd ? 0.385 : 0.237) +
-            q.start +
-            p.z -
-            f +
-            0.5,
-        ),
-      );
+      const fit =
+        framing?.distance ??
+        Math.max(
+          0,
+          ...[...steps.values()].map(
+            (p) => (Math.abs(p.x - x) + 1.08) / 0.237 + q.start + p.z - f + 0.5,
+          ),
+        );
       const dist = Math.max(
         fit,
         crowd ? fit * Math.max(1, (move * 0.88) / q.zoom) : 0,
@@ -1014,9 +1016,7 @@ export function town(canvas: HTMLCanvasElement) {
           q.zoom,
         q.speaker
           ? q.guests?.length === 2
-            ? needsPartner(q.interaction)
-              ? 11.5
-              : 10.1
+            ? 10.1
             : q.interaction === "Toss"
               ? 8.45
               : both
@@ -1026,11 +1026,11 @@ export function town(canvas: HTMLCanvasElement) {
             ? Math.abs(z - d) * 0.5 + 2.8
             : 1.8,
       );
-      cam.fov = crowd ? 72 : wide ? 66 : crane ? 55 : 49;
+      cam.fov = framing?.fov ?? (wide ? 66 : crane ? 55 : 49);
       cam.updateProjectionMatrix();
       cam.position.set(
         crowd
-          ? Math.sin(a) * 2
+          ? x + Math.sin(a) * 2
           : T.MathUtils.clamp(x + Math.sin(a) * dist, -3.12, 3.12),
         y +
           (crane
@@ -1039,11 +1039,13 @@ export function town(canvas: HTMLCanvasElement) {
               ? 2.25 - 0.3 * ease
               : 0.43 - 0.13 * ease),
         f +
-          (q.speaker
-            ? Math.sqrt(
-                dist ** 2 - Math.min(3.12, Math.abs(Math.sin(a) * dist)) ** 2,
-              )
-            : Math.cos(a) * dist),
+          (crowd
+            ? dist
+            : q.speaker
+              ? Math.sqrt(
+                  dist ** 2 - Math.min(3.12, Math.abs(Math.sin(a) * dist)) ** 2,
+                )
+              : Math.cos(a) * dist),
       );
       cam.lookAt(x, y + (q.action === "Jump" ? 0.24 : 0), f);
       r.render(s, cam);
