@@ -70,3 +70,33 @@ for (const speaker of names)
   }
 console.log("Minimum actor separation", minimum);
 assert.ok(minimum >= 1.1);
+
+const follow = {
+  speaker: "E",
+  guests: ["A", "B", "C", "D", "F"],
+  location: "Park",
+  start: 0,
+  end: 0,
+  action: "Idle",
+};
+const versions = continuity([scene, follow, { ...follow, reset: true }], (s) =>
+  movement(s, [{ line: s, start: 0, end: 100 }], 100),
+);
+const next = versions[1];
+const resumed = movement(next, [{ line: next, start: 0, end: 100 }], 0);
+for (const name of names) {
+  assert.equal(resumed.get(name).z + next.start, end.get(name).z);
+  assert.equal(resumed.get(name).x, end.get(name).x);
+}
+assert.equal(versions[2].origins.size, 0);
+const handoff = { ...next, interaction: "Give", target: "D", prop: "Gift" };
+for (let frame = 0; frame < 24; frame++) {
+  const cast = movement(handoff, [{ line: handoff, start: 0, end: 24 }], frame);
+  const giver = cast.get("E"),
+    receiver = cast.get("D");
+  assert.equal(giver.contactPhase, receiver.contactPhase);
+  if (giver.contactPhase > 0) assert.equal(giver.z, receiver.z);
+}
+console.log(
+  "Cross-scene positions, reset and coordinated short-turn arrivals passed",
+);

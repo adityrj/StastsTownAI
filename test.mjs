@@ -10,7 +10,7 @@ try {
   p.on("console", (m) => {
     if (m.type() === "error") console.log(m.text().slice(0, 300));
   });
-  await p.goto("http://127.0.0.1:3000");
+  await p.goto(`http://127.0.0.1:${process.env.TOWN_UI_PORT ?? 3000}`);
   await p.waitForTimeout(2500);
   if (silent) await p.locator(".voice").selectOption("");
   await p.waitForSelector(".start:enabled", { timeout: 120000 });

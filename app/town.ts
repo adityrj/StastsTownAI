@@ -30,6 +30,7 @@ export type Shot = Omit<(typeof sample)[number], "dog" | "to" | "focus"> & {
   release?: string;
   mirror?: boolean;
   lanes?: string[];
+  origins?: Map<string, { x: number; z: number }>;
   carried?: [string, string][];
   expression?: string;
   interaction?: string;

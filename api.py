@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -13,7 +14,8 @@ from pydantic import BaseModel, Field
 from speech import narrate
 
 app = FastAPI()
-origins = ['http://127.0.0.1:3000', 'http://localhost:3000']
+ui_port = int(os.getenv("TOWN_UI_PORT", "3000"))
+origins = [f"http://{host}:{ui_port}" for host in ("127.0.0.1", "localhost")]
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=['POST'], allow_headers=['*'], expose_headers=['X-Frames'])
 
 

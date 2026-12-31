@@ -6,7 +6,7 @@ const b = await chromium.launch({
 });
 try {
   const p = await b.newPage();
-  await p.goto("http://127.0.0.1:3000");
+  await p.goto(`http://127.0.0.1:${process.env.TOWN_UI_PORT ?? 3000}`);
   await p.waitForFunction(() => localStorage.town1);
   await p.locator(".voice").selectOption("");
   await p.locator(".shot").nth(2).click();

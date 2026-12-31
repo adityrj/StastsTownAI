@@ -2,10 +2,16 @@ import type { Shot } from "./town";
 export const transitions = ["Dissolve", "Fade", "Cut"];
 export type Cue = [string, number, number];
 // Resolve state before rendering so jumping directly to any frame is deterministic.
-export function continuity(shots: Shot[]) {
+export function continuity(
+  shots: Shot[],
+  finish?: (
+    scene: Shot,
+    index: number,
+  ) => Map<string, { x: number; z: number }>,
+) {
   const owners = new Map<string, string>(),
     positions = new Map<string, { place: string; z: number; x: number }>();
-  return shots.map((q) => {
+  return shots.map((q, index) => {
     if (!q.speaker) return q;
     const names = [q.speaker, ...(q.guests ?? [])],
       previous = positions.get(q.speaker);
@@ -32,6 +38,12 @@ export function continuity(shots: Shot[]) {
         ]
       : names;
     const lanes = [...order].sort((a, b) => (lane(a) ?? 0) - (lane(b) ?? 0));
+    const origins = new Map<string, { x: number; z: number }>();
+    for (const n of names) {
+      const last = positions.get(n);
+      if (last && last.place === q.location)
+        origins.set(n, { x: last.x, z: last.z - start });
+    }
     order.forEach((n, i) =>
       positions.set(n, {
         place: q.location,
@@ -78,7 +90,25 @@ export function continuity(shots: Shot[]) {
           ["Give", "Toss"].includes(r.interaction) ? target : r.speaker,
         );
     }
-    return { ...q, initial, start, end, mirror, lanes, carried };
+    const scene = {
+      ...q,
+      initial,
+      start,
+      end,
+      mirror,
+      lanes,
+      carried,
+      origins,
+    };
+    if (finish)
+      for (const [name, point] of finish(scene, index)) {
+        positions.set(name, {
+          place: q.location,
+          x: point.x,
+          z: start + point.z,
+        });
+      }
+    return scene;
   });
 }
 export function phonemes(

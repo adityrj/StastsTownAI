@@ -257,7 +257,13 @@ export default function Studio() {
       return recast(p);
     set(shots.map((s, i) => (i === index ? { ...s, ...p } : s)));
   }
-  const scenes = continuity(shots);
+  const scenes = useMemo(
+    () =>
+      continuity(shots, (scene, i) =>
+        movement(scene, turns[i].slots, turns[i].frames),
+      ),
+    [shots, track, synced],
+  );
   const blend = useRef<HTMLCanvasElement | null>(null);
   function draw(t: number) {
     const pos = plan.at(t),

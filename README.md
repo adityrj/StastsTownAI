@@ -13,7 +13,7 @@ Run these from the project root in separate terminals.
     .speech/bin/python -m uvicorn api:app --host 127.0.0.1 --port 8001
     NEXT_TELEMETRY_DISABLED=1 npm run dev
 
-Open http://127.0.0.1:3000. For an optimized build use npm run build and npm start in place of npm run dev.
+Open http://127.0.0.1:3000. If that port is busy, set TOWN_UI_PORT=3001 for FastAPI and run npm run dev -- --port 3001 for the dashboard. For an optimized build use npm run build and npm start in place of npm run dev.
 
 Optional local story writer in another terminal if using the project-local Mac runtime (excluded from Git):
 
@@ -74,7 +74,7 @@ Choose the incoming transition in Scene settings. Dissolve blends through the pr
 - The sample in app/story.json has six scenes. Each text field is both caption and speech, up to 180 characters. Long captions page through three lines at a time.
 - The opening line gets a minimum based on movement and a two-second floor. The optional duration field overrides this opening minimum in seconds (1–60). Each reply starts with a one-second minimum source clip. The mixer schedules the clips together, so overlaps and interruptions can shorten the scene. Silent mode estimates reading time from word count.
 - Timeline estimates are marked with ~ until Kokoro finishes. Each 24 fps frame is exactly 1,000 audio samples at 24 kHz. Preview follows the audio clock. Export uses the same WAV and frame schedule.
-- For named characters, start and end move the opening speaker along the path. Use Meanwhile and select Walk or Run to give another character independent travel. Negative travel moves away from the camera. The planner reserves lanes for the cast and routes passing characters behind one another. Short dialogue can compress the approach, so give complicated crossings longer turns. Positions range from -25 to 25.
+- For named characters, start and end move the opening speaker along the path. Use Meanwhile and select Walk or Run to give another character independent travel. Negative travel moves away from the camera. Each actor keeps their ending depth across cuts at the same location. Reset continuity clears saved positions. Partners wait for each other before contact. The planner reserves lanes for the cast and routes passing characters behind one another. Short dialogue can compress the approach, so give complicated crossings longer turns. Positions range from -25 to 25.
 - The camera follows the cast. The action field selects Walk, Run, Wave, Idle or Jump. Camera presets are Tracking, Push in, Pull back, Orbit, Crane and Wide. Zoom ranges from 0.7 to 1.5.
 - The browser collects compressed JPEG frames before upload. Long exports can use substantial memory and temporary disk space. The local encoder accepts up to 3 GB of frames and 240 MB of audio. Output is 540×960 H.264 with optional mono AAC.
 - The editor uses local storage for one project. Reset restores the corresponding sample scene, cycling after scene six.

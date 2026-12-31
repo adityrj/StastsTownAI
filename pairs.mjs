@@ -34,7 +34,7 @@ try {
     d.dismiss();
   });
   p.on("pageerror", console.error);
-  await p.goto("http://127.0.0.1:3000");
+  await p.goto(`http://127.0.0.1:${process.env.TOWN_UI_PORT ?? 3000}`);
   await p.waitForFunction(() => localStorage.town1);
   await p.locator(".outlineBtn").click();
   sample[0].name += " 1/2";

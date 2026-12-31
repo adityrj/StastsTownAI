@@ -16,6 +16,7 @@ type Route = {
   end: number;
   bypass?: number;
   finish?: number;
+  contactAt?: number;
 };
 const smooth = (n: number) => {
   const t = Math.max(0, Math.min(1, n));
@@ -90,9 +91,13 @@ export function movement(scene: Shot, slots: Slot[], frame: number) {
       goals.set(a.actor, dest);
       goals.set(b, dest);
     }
-    const current = order.map((n) =>
-      routes.has(n) ? sample(routes.get(n), begin) : null,
-    );
+    const sameCast = scene.origins?.size === order.length;
+    const current = order.map((n, i) => {
+      if (routes.has(n)) return sample(routes.get(n), begin);
+      const prior = scene.origins?.get(n);
+      if (!prior) return null;
+      return { x: sameCast ? prior.x : lane(i), z: prior.z };
+    });
     const back = Math.min(0, ...current.map((p) => p?.z ?? 0));
     // Paths in the same direction keep their original order and can share a passing lane.
     const passing: number[][] = [];
@@ -117,7 +122,7 @@ export function movement(scene: Shot, slots: Slot[], frame: number) {
       let z =
         goals.get(name) ??
         (pickup
-          ? index
+          ? old
             ? Math.min(3, from.z + 1.5)
             : 0
           : walk
@@ -136,7 +141,13 @@ export function movement(scene: Shot, slots: Slot[], frame: number) {
         !approach
       )
         z = scene.end - scene.start;
-      const end = begin + duration * (approach || swap ? 0.38 : 1);
+      // Leave a contact window, spending more of a short line on the approach.
+      const approachFrames = Math.min(
+        duration * 0.62,
+        Math.max(duration * 0.38, Math.hypot(x - from.x, z - from.z) * 8),
+      );
+      const end =
+        begin + (swap ? duration * 0.55 : approach ? approachFrames : duration);
       let bypass: number | undefined;
       if (swap) {
         lanesFree = Math.max(lanesFree, end);
@@ -159,6 +170,10 @@ export function movement(scene: Shot, slots: Slot[], frame: number) {
         finish: approach ? slot.end : undefined,
       });
     }
+    for (const [actor, partner] of partners) {
+      const route = routes.get(actor);
+      route.contactAt = Math.max(route.end, routes.get(partner).end);
+    }
   }
   const result = new Map<string, Step>();
   for (const [name, r] of routes) {
@@ -167,6 +182,7 @@ export function movement(scene: Shot, slots: Slot[], frame: number) {
       after = sample(r, frame + 0.5);
     const dx = after.x - before.x,
       dz = after.z - before.z;
+    const ready = r.contactAt ?? r.end;
     result.set(name, {
       ...p,
       contactPhase:
@@ -174,7 +190,7 @@ export function movement(scene: Shot, slots: Slot[], frame: number) {
           ? undefined
           : Math.min(
               1,
-              Math.max(0, (frame - r.end) / Math.max(1, r.finish - r.end)),
+              Math.max(0, (frame - ready) / Math.max(1, r.finish - ready)),
             ),
       goal: r.to,
       walking: Math.hypot(dx, dz) > 0.001,
